@@ -91,7 +91,7 @@ def _demo_frame() -> pd.DataFrame:
     # small July 3 baseline, so the demo timeline is coherent.
     benign_days = sample.loc[benign_candidates, "_ts"].dt.date
     preferred = [
-        index for index, day in zip(benign_candidates, benign_days)
+        index for index, day in zip(benign_candidates, benign_days, strict=False)
         if day in attack_days or day == pd.Timestamp("2017-07-03").date()
     ]
     if len(preferred) < benign_target:

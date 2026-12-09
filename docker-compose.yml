@@ -16,6 +16,13 @@ services:
     volumes:
       - sentinelx-runs:/data/runs
       - sentinelx-logs:/data/logs
+      # Provision the frozen model artifacts and contract reports before the
+      # service can score traffic. Uncomment and point at a local directory
+      # produced by notebooks 04-06:
+      # - ./models:/opt/sentinelx/models:ro
+      # - ./reports/advanced_models_cic_ids2017:/opt/sentinelx/reports/advanced_models_cic_ids2017:ro
+      # - ./reports/preprocessing_cic_ids2017:/opt/sentinelx/reports/preprocessing_cic_ids2017:ro
+      # Without them, /health reports "degraded" and /analyze returns 503.
     restart: unless-stopped
     healthcheck:
       test:

@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/sentinelx-product-completion]
+  pull_request:
+    branches: [main]
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  # ------------------------------------------------------------------ deps
+  dependency-install:
+    name: Dependency installation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: "requirements.lock"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[app,dev,explain,notebooks]"
+      - run: python -m pip install ruff
+      - run: python -m pip check
+
+  # ---------------------------------------------------------------- lint
+  static-checks:
+    name: Static and formatting checks
+    runs-on: ubuntu-latest
+    needs: [dependency-install]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: "requirements.lock"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[app,dev,explain,notebooks]" ruff
+      # ruff check catches undefined names, unused imports, and syntax errors.
+      - run: python -m ruff check app sentinelx_core tests scripts
+      # NOTE: ruff format --check is intentionally not a hard gate: the
+      # existing codebase predates this config and a full reformat would be a
+      # large, review-unfriendly diff. New code should be ruff-format-clean.
+
+  # ----------------------------------------------------------------- tests
+  unit-tests:
+    name: Unit tests (sentinelx_core)
+    runs-on: ubuntu-latest
+    needs: [dependency-install]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: "requirements.lock"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[app,dev,explain,notebooks]"
+      - run: python -m pytest tests/test_core.py -q
+
+  backend-tests:
+    name: Backend tests (app)
+    runs-on: ubuntu-latest
+    needs: [dependency-install]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: "requirements.lock"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[app,dev,explain,notebooks]"
+      # The backend tests require the frozen Phase 4-6 artifacts (models/ and
+      # reports/advanced_models_cic_ids2017, reports/preprocessing_cic_ids2017),
+      # which are produced by notebooks 04-06 and are not committed. They are
+      # skipped with a clear message on a clean checkout.
+      - run: python -m pytest tests/test_app.py -q
+
+  # -------------------------------------------------------- notebooks
+  notebook-structure:
+    name: Notebook structural validation
+    runs-on: ubuntu-latest
+    needs: [dependency-install]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: "requirements.lock"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev,notebooks]" nbformat
+      - run: |
+          python - <<'PY'
+          import json, glob, sys
+          ok = True
+          for path in sorted(glob.glob("notebooks/*.ipynb")):
+              with open(path, encoding="utf-8") as f:
+                  nb = json.load(f)
+              nbformat.validate(nb)
+              # Every code cell must have an execution_count of None (clean,
+              # unexecuted) so notebooks are reproducible from a clean kernel.
+              for cell in nb.get("cells", []):
+                  if cell.get("cell_type") == "code" and cell.get("execution_count") not in (None, 0):
+                      print(f"{path}: code cell executed (count={cell.get('execution_count')})")
+                      ok = False
+          sys.exit(0 if ok else 1)
+          PY
+
+  # -------------------------------------------------------- build
+  build-verification:
+    name: Build verification
+    runs-on: ubuntu-latest
+    needs: [dependency-install]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: "requirements.lock"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[app,dev]"
+      - run: python -m pip check
+      - run: python -c "import app.main; print('app imports cleanly')"
+      - run: python -c "import sentinelx_core; print('sentinelx_core imports cleanly')"
+
+  docker-build:
+    name: Docker build validation
+    runs-on: ubuntu-latest
+    needs: [dependency-install]
+    steps:
+      - uses: actions/checkout@v4
+      # The runtime image intentionally excludes generated model/report
+      # artifacts (notebook output), so a clean checkout must build.
+      - run: docker build -t sentinelx:ci-test .
+      - run: >
+          docker run --rm -p 8000:8000 --name sentinelx-ci-health
+          sentinelx:ci-test &
+          sleep 20
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/health || true)
+          echo "health http_code=$code"
+          body=$(curl -s http://127.0.0.1:8000/health || true)
+          echo "health body=$body"
+          [ "$code" = "200" ] || [ "$code" = "503" ]
+          docker kill sentinelx-ci-health >/dev/null 2>&1 || true

@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from app.model_registry import ENGINEERED_FEATURES, ModelBundle
+from app.model_registry import ModelBundle
 from sentinelx_core.incidents.clock import clock12_to_24
 
 REQUIRED_METADATA = ["Source IP", "Timestamp"]
@@ -136,7 +136,7 @@ def normalize_columns(frame: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
             names.append(name)
     frame = frame.copy()
     frame.columns = names
-    renamed = [new for old, new in zip(original, names) if old != new]
+    renamed = [new for old, new in zip(original, names, strict=False) if old != new]
     return frame, renamed
 
 
