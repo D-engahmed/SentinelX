@@ -1,0 +1,18 @@
+[lint]
+select = ["F", "E9"]
+# FastAPI uses `File(...)` / `Form(...)` / `Depends(...)` as dependency default
+# values; ruff's B008 misfires on these intentional framework defaults (not
+# selected here, but listed defensively).
+ignore = ["B008", "B905"]
+# Intentional conventions we do not enforce:
+#  E402 - scripts/build_app_assets.py and tests import local modules after
+#         sys.path is configured; the ordering is structural, not a bug.
+#  E731 - module-level lambda helpers (_tp, _tb in flow_features) are a
+#         deliberate, compact style.
+#  E741 - loop variable `l` in metrics.py is unambiguous in context.
+#  BLE001 / S110 - blind `except` guards optional dependencies (shap) and
+#         degraded paths; swallowing is intentional there.
+extend-ignore = ["E402", "E731", "E741", "BLE001", "S110"]
+
+[format]
+skip-magic-trailing-comma = false
