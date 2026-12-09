@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}SentinelX{% endblock %}</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img"><path d="M16 4l10 3.4v7.3c0 6.6-4.2 10.8-10 13.3C10.2 25.5 6 21.3 6 14.7V7.4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 16l3.2 3.2L21 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="brand-text">
+          <strong>SentinelX</strong>
+          <small>Flow intelligence</small>
+        </span>
+      </a>
+
+      <nav class="nav">
+        <a class="nav-item {% if request.url.path == '/' %}active{% endif %}" href="/">
+          <span class="nav-icon">◈</span><span>Analyze</span>
+        </a>
+        <a class="nav-item {% if request.url.path.startswith('/runs') %}active{% endif %}" href="/runs">
+          <span class="nav-icon">▤</span><span>Runs</span>
+        </a>
+        <a class="nav-item {% if request.url.path == '/about' %}active{% endif %}" href="/about">
+          <span class="nav-icon">◎</span><span>Method &amp; limits</span>
+        </a>
+        <a class="nav-item" href="/health" target="_blank" rel="noopener">
+          <span class="nav-icon">⌁</span><span>Health</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="status-line">
+          {% if model_info %}
+            <span class="dot dot-ok" aria-hidden="true"></span>
+            <span>Frozen model loaded</span>
+          {% else %}
+            <span class="dot dot-bad" aria-hidden="true"></span>
+            <span>Model unavailable</span>
+          {% endif %}
+        </div>
+        <div class="muted small">v{{ app_version|default('0.1.0') }}</div>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-title">
+          {% block header_title %}Analyst console{% endblock %}
+        </div>
+        <div class="topbar-meta">
+          {% if model_info %}
+            <span class="pill">threshold {{ '%.4f'|format(model_info.threshold) }}</span>
+            <span class="pill">{{ model_info.feature_set }}</span>
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        <span>SentinelX is a research prototype. Flow-based evidence only — no asset criticality, exposure, or business impact is included.</span>
+        <span class="footer-sep">·</span>
+        <span>Priority is a ranking aid, not a validated risk score.</span>
+      </footer>
+    </div>
+  </div>
+  <script src="{{ url_for('static', path='/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

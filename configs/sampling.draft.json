@@ -1,0 +1,11 @@
+{
+  "_status": "DRAFT starting points copied from notebook 00, Section 11. Confirm after reviewing the real-data strata table, then record final values in the sampling manifest of notebook 01.",
+  "representative_target_rows": 300000,
+  "representative_min_per_stratum": 500,
+  "diagnostic_keep_all_max": 5000,
+  "diagnostic_cap_per_stratum": 20000,
+  "episode_gap_min": 10,
+  "min_episodes": 3,
+  "seed": 42,
+  "stratum": ["file", "label"]
+}

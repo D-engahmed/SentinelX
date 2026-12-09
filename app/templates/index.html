@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}SentinelX · Analyze flow data{% endblock %}
+{% block header_title %}Analyze network flows{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <span class="eyebrow">Explainable hybrid NIDS · CIC-IDS2017</span>
+    <h1>Turn flow records into a ranked, evidence-backed incident list.</h1>
+    <p>
+      Upload a supported network-flow CSV. SentinelX validates the schema against the frozen model contract,
+      scores every flow, explains the model's evidence, groups alerts into incidents, and exports a traceable report.
+    </p>
+    <div class="hero-points">
+      <span>Frozen, hash-verified models</span>
+      <span>No fitting at request time</span>
+      <span>No silent row deletion</span>
+    </div>
+  </div>
+  <div class="hero-stats">
+    <div class="stat reveal-in">
+      <span class="stat-value">{{ model_info.n_input_features if model_info else '—' }}</span>
+      <span class="stat-label">input features</span>
+    </div>
+    <div class="stat reveal-in">
+      <span class="stat-value">{{ model_info.n_model_features if model_info else '—' }}</span>
+      <span class="stat-label">model features</span>
+    </div>
+    <div class="stat reveal-in">
+      <span class="stat-value">{{ '%.4f'|format(model_info.threshold) if model_info else '—' }}</span>
+      <span class="stat-label">alert threshold</span>
+    </div>
+    <div class="stat reveal-in">
+      <span class="stat-value">{{ model_info.classes|length if model_info else '—' }}</span>
+      <span class="stat-label">fine classes</span>
+    </div>
+  </div>
+</section>
+
+{% if model_error %}
+<div class="alert alert-bad" role="alert">
+  <strong>Model unavailable.</strong> {{ model_error }}
+  <div class="small muted">The app can start, but analysis is disabled until the frozen artifacts are restored.</div>
+</div>
+{% endif %}
+
+<div class="grid grid-main">
+  <section class="card upload-card">
+    <div class="card-head">
+      <div>
+        <h2>1. Upload flow records</h2>
+        <p class="muted">CSV only. The file must contain the CIC-IDS2017 flow columns required by the frozen feature contract.</p>
+      </div>
+      <span class="badge badge-soft">max {{ max_upload_mb }} MB · {{ '{:,}'.format(max_rows) }} rows</span>
+    </div>
+
+    <form action="/analyze" method="post" enctype="multipart/form-data" id="upload-form" data-max-mb="{{ max_upload_mb }}">
+      <label class="dropzone" id="dropzone" for="file-input">
+        <input id="file-input" name="file" type="file" accept=".csv,text/csv,text/plain" required>
+        <span class="dropzone-icon" aria-hidden="true">⇪</span>
+        <span class="dropzone-title">Drop a CSV here or click to browse</span>
+        <span class="dropzone-hint" id="file-hint">The file stays on this machine. Nothing is sent to a third party.</span>
+      </label>
+
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">CIC-IDS2017 clock repair</span>
+          <select name="clock_repair">
+            <option value="on" selected>Apply 12-hour repair (hours 1–7 → afternoon)</option>
+            <option value="off">Use the recorded clock as-is</option>
+          </select>
+          <span class="field-help">Evidence-supported assumption for the CIC export; skipped automatically if the file already uses 24-hour values.</span>
+        </label>
+        <label class="field">
+          <span class="field-label">Incident session gap (minutes)</span>
+          <input name="gap_minutes" type="number" min="1" max="120" step="1" value="{{ gap_default|int }}">
+          <span class="field-help">Alerted flows with the same source IP and family are grouped until a longer silence.</span>
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit" {% if not model_info %}disabled{% endif %}>
+          Run analysis
+          <span aria-hidden="true">→</span>
+        </button>
+        {% if demo_available %}
+        <a class="btn btn-ghost" href="/demo.csv" download>Download demo CSV</a>
+        {% endif %}
+        <span class="muted small" id="upload-note">A 1,500-row demo is included for a first run.</span>
+      </div>
+    </form>
+  </section>
+
+  <aside class="card model-card">
+    <div class="card-head">
+      <div>
+        <h2>Frozen model</h2>
+        <p class="muted">The application is an inference client; it never fits, tunes, or selects a model.</p>
+      </div>
+    </div>
+    {% if model_info %}
+    <dl class="kv">
+      <div><dt>Binary detector</dt><dd><code>{{ model_info.binary_model }}</code></dd></div>
+      <div><dt>Multiclass family model</dt><dd><code>{{ model_info.multiclass_model }}</code></dd></div>
+      <div><dt>Feature set</dt><dd><code>{{ model_info.feature_set }}</code></dd></div>
+      <div><dt>Alert rule</dt><dd><code>score ≥ {{ '%.6f'|format(model_info.threshold) }}</code> ({{ model_info.operating_rule }})</dd></div>
+      <div><dt>Frozen selection</dt><dd><code class="hash">{{ model_info.frozen_selection_sha256[:16] }}…</code></dd></div>
+      <div><dt>Model input</dt><dd>{{ model_info.n_model_features }} features · {{ model_info.input_dtype }}</dd></div>
+    </dl>
+    <div class="callout">
+      <strong>Why the hash matters.</strong> The app refuses to score if a model, preprocessor, or feature contract differs
+      from the artifact recorded by notebook 06.
+    </div>
+    {% else %}
+    <div class="alert alert-bad">The model card is unavailable. See the error above.</div>
+    {% endif %}
+  </aside>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>How the analysis works</h2>
+      <p class="muted">Every stage is explicit; the output records what it can and cannot claim.</p>
+    </div>
+  </div>
+  <ol class="steps">
+    <li>
+      <span class="step-no">01</span>
+      <div><strong>Validate</strong><p>Check required columns, coerce numerics, count missing/infinite values, parse timestamps, and reject blank rows with a reason.</p></div>
+    </li>
+    <li>
+      <span class="step-no">02</span>
+      <div><strong>Score</strong><p>Recompute the five engineered features, apply the frozen preprocessing pipeline, and run the binary and multiclass models on a float32 matrix.</p></div>
+    </li>
+    <li>
+      <span class="step-no">03</span>
+      <div><strong>Explain</strong><p>Tree SHAP shows which selected features pushed a top alert up or down. It describes the model, not the traffic's intent.</p></div>
+    </li>
+    <li>
+      <span class="step-no">04</span>
+      <div><strong>Prioritize</strong><p>Group alerts by source IP and predicted family, compute the transparent priority score, and attach ATT&amp;CK techniques only when observable evidence supports them.</p></div>
+    </li>
+    <li>
+      <span class="step-no">05</span>
+      <div><strong>Report</strong><p>Export the flow table, ranked incidents, quality report, structured JSON, and Markdown report with row-level traceability.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Recent runs</h2>
+      <p class="muted">Runs are stored locally under <code>app/runs/</code>.</p>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="/runs">View all</a>
+  </div>
+  {% if recent_runs %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Run</th><th>File</th><th>Rows</th><th>Alerts</th><th>Incidents</th><th>Top priority</th><th></th></tr></thead>
+      <tbody>
+        {% for run in recent_runs %}
+        <tr>
+          <td><code>{{ run.run_id }}</code><div class="muted small">{{ run.generated_utc }}</div></td>
+          <td>{{ run.filename }}</td>
+          <td>{{ '{:,}'.format(run.rows) }}</td>
+          <td>{{ '{:,}'.format(run.alerts) }}</td>
+          <td>{{ '{:,}'.format(run.incidents) }}</td>
+          <td>{% if run.top_priority is not none %}<span class="priority-dot {{ run.top_priority|priority_class }}"></span>{{ '%.1f'|format(run.top_priority) }}{% else %}—{% endif %}</td>
+          <td class="right"><a class="link" href="/runs/{{ run.run_id }}">Open →</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">No runs yet. Upload the demo CSV or your own CIC-IDS2017 flow file.</div>
+  {% endif %}
+</section>
+
+<div class="alert alert-note" role="note">
+  <strong>Scope.</strong> CIC-IDS2017 network-flow records do not contain asset criticality, business impact, control
+  effectiveness, or exposure. The priority score ranks alerts for an analyst; it is not a validated organizational
+  cyber-risk score. ATT&amp;CK candidates are hypotheses grounded in the listed flow evidence, and NIST CSF statements
+  describe supported outcomes, not compliance.
+</div>
+{% endblock %}

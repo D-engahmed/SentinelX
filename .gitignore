@@ -1,0 +1,63 @@
+# Data and large artifacts are never committed (baseline 12.2)
+data/raw/**
+data/samples/**
+data/processed/**
+data/external/**
+models/**
+!**/.gitkeep
+# Generated reports can be regenerated from the notebooks
+reports/**
+!reports/.gitkeep
+# Application runs and logs are local artifacts
+app/runs/**
+app/logs/**
+!app/runs/.gitkeep
+!app/logs/.gitkeep
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.env
+
+# SentinelX local-only datasets and generated artifacts
+data/raw/*
+!data/raw/README.md
+!data/raw/.gitkeep
+
+data/processed/*
+!data/processed/README.md
+!data/processed/.gitkeep
+
+data/external/*
+!data/external/.gitkeep
+
+data/interim/*
+
+models/*
+!models/.gitkeep
+
+app/logs/*
+!app/logs/.gitkeep
+
+app/runs/*
+!app/runs/.gitkeep
+
+# Model artifacts and local databases
+*.sqlite
+*.sqlite3
+*.joblib
+*.pkl
+*.pth
+*.pt
+*.onnx
+*.safetensors
+*.ckpt
+
+# Local secrets
+.env
+**/.env

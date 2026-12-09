@@ -1,0 +1,33 @@
+services:
+  sentinelx:
+    build:
+      context: .
+    image: sentinelx:0.1.0
+    init: true
+    ports:
+      - "8000:8000"
+    environment:
+      SENTINELX_APP_RUNS_DIR: /data/runs
+      SENTINELX_APP_LOGS_DIR: /data/logs
+      # Copy configs/app.env.example to .env (git-ignored) to override these.
+      SENTINELX_APP_MAX_ROWS: "${SENTINELX_APP_MAX_ROWS:-100000}"
+      SENTINELX_APP_MAX_UPLOAD_MB: "${SENTINELX_APP_MAX_UPLOAD_MB:-100}"
+      SENTINELX_APP_SESSION_GAP_MIN: "${SENTINELX_APP_SESSION_GAP_MIN:-10}"
+    volumes:
+      - sentinelx-runs:/data/runs
+      - sentinelx-logs:/data/logs
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  sentinelx-runs:
+  sentinelx-logs:

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}SentinelX · Incident {{ incident.incident_id }}{% endblock %}
+{% block header_title %}Incident report{% endblock %}
+
+{% block content %}
+<div class="result-head">
+  <div>
+    <div class="breadcrumb"><a href="/">Analyze</a><span>/</span><a href="/runs">Runs</a><span>/</span><a href="/runs/{{ run.run_id }}">{{ run.run_id }}</a><span>/</span><span>Incident {{ incident.incident_id }}</span></div>
+    <h1>Incident {{ incident.incident_id }} <span class="family-badge {{ incident.predicted_family|family_class }}">{{ incident.predicted_family }}</span></h1>
+    <p class="muted">{{ incident.source_ip }} · {{ incident.window.start or '—' }} → {{ incident.window.end or '—' }} · {{ incident.window.duration_min|fmt_num(1) }} min · rank #{{ incident.rank }}</p>
+  </div>
+  <div class="result-actions">
+    <a class="btn btn-primary btn-sm" href="/runs/{{ run.run_id }}/download/report.md">Download full report</a>
+    <a class="btn btn-ghost btn-sm" href="/runs/{{ run.run_id }}">Back to run</a>
+  </div>
+</div>
+
+<div class="grid grid-priority">
+  <section class="card priority-card {{ incident.priority_score|priority_class }}">
+    <div class="card-head"><div><h2>Priority</h2><p class="muted">Transparent ranking aid, not a validated risk score.</p></div></div>
+    <div class="priority-hero">
+      <span class="priority-big">{{ '%.1f'|format(incident.priority_score) }}</span>
+      <span class="priority-band">{{ incident.priority_band }}</span>
+    </div>
+    <div class="priority-bars">
+      {% for name, value in incident.priority_components.items() %}
+      <div class="priority-row">
+        <span class="priority-name">{{ name }}</span>
+        <span class="priority-track"><span class="priority-fill {{ incident.priority_score|priority_class }}" style="width: {{ (100 * (value if value is not none else 0))|round(1) }}%"></span></span>
+        <span class="priority-value">{{ value|fmt_num(3) if value is not none else '—' }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="small muted">Components are bounded 0–1. Weights: confidence 0.35, severity 0.25, volume 0.15, persistence 0.10, breadth 0.15.</div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Evidence</h2><p class="muted">Observable fields from the alerted flows; no ground truth exists in deployment.</p></div></div>
+    <dl class="kv">
+      <div><dt>Alerted flows in upload</dt><dd>{{ incident.evidence.alerted_flows_in_upload|fmt_int }}</dd></div>
+      <div><dt>Mean model score</dt><dd>{{ incident.evidence.mean_model_score|fmt_num(4) }}</dd></div>
+      <div><dt>Max model score</dt><dd>{{ incident.evidence.max_model_score|fmt_num(4) }}</dd></div>
+      <div><dt>Destination IPs</dt><dd>{{ incident.evidence.distinct_destination_ips|fmt_int }}</dd></div>
+      <div><dt>Destination ports</dt><dd>{{ incident.evidence.distinct_destination_ports|fmt_int }}</dd></div>
+      <div><dt>Top port</dt><dd>{{ incident.evidence.top_destination_port }} ({{ incident.evidence.top_destination_port_share|fmt_pct }})</dd></div>
+      <div><dt>Median forward packets</dt><dd>{{ incident.evidence.median_forward_packets_per_flow|fmt_num(2) }}</dd></div>
+      <div><dt>Flow rate</dt><dd>{{ incident.evidence.flows_per_min|fmt_num(1) }} / min</dd></div>
+    </dl>
+  </section>
+</div>
+
+<div class="grid grid-two">
+  <section class="card">
+    <div class="card-head"><div><h2>MITRE ATT&amp;CK candidates</h2><p class="muted">Evidence-gated: a model label alone never produces a mapping.</p></div></div>
+    {% if incident.attack_technique_candidates and incident.attack_technique_candidates != 'no evidence-supported mapping' %}
+      <div class="technique">{{ incident.attack_technique_candidates }}</div>
+      <p class="small">{{ incident.technique_evidence }}</p>
+    {% else %}
+      <div class="empty">No evidence-supported mapping. Botnet and Infiltration are never mapped; other families need the explicit predicates to pass.</div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>NIST CSF 2.0 outcomes supported</h2><p class="muted">Capability statements, not a compliance claim.</p></div></div>
+    <ul class="outcome-list">
+      {% for outcome in incident.csf_outcomes_supported %}
+      <li><code>{{ outcome.outcome_id }}</code> {{ outcome.outcome_wording }}</li>
+      {% endfor %}
+    </ul>
+    <div class="callout">{{ incident.csf_disclaimer }}</div>
+  </section>
+</div>
+
+<div class="grid grid-two">
+  <section class="card">
+    <div class="card-head"><div><h2>Local model explanation</h2><p class="muted">Exact tree SHAP for this incident's highest-score alert.</p></div></div>
+    {% if incident.local_explanation and incident.local_explanation.available %}
+      <div class="explain-meta">
+        <span>Model output (probability) <strong>{{ incident.local_explanation.model_output|fmt_num(4) }}</strong></span>
+        <span>Base value{% if incident.local_explanation.output_space == 'log_odds' %} (log-odds){% endif %} <strong>{{ incident.local_explanation.base_value|fmt_num(4) }}</strong></span>
+        <span>Additivity error ({{ 'margin' if incident.local_explanation.output_space == 'log_odds' else 'probability' }}) <strong>{{ '%.2e'|format(incident.local_explanation.additivity_error) }}</strong></span>
+      </div>
+      <div class="contrib-list">
+        {% for item in incident.local_explanation.top_contributions %}
+        {% set pct = (100 * (item.contribution|abs) / (incident.local_explanation.max_abs_contribution or 1)) %}
+        <div class="contrib-row">
+          <span class="contrib-feature" title="{{ item.feature }}">{{ item.feature }}</span>
+          <span class="contrib-track"><span class="contrib-fill {{ 'positive' if item.contribution > 0 else 'negative' }}" style="width: {{ [pct, 100]|min|round(1) }}%"></span></span>
+          <span class="contrib-value {{ 'positive' if item.contribution > 0 else 'negative' }}">{{ '%+.4f'|format(item.contribution) }}</span>
+          <span class="contrib-raw muted small">value {{ item.raw_value|fmt_num(3) if item.raw_value is not none else '—' }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="small muted">{{ incident.local_explanation.note }}</p>
+    {% else %}
+      <div class="empty">Local explanation unavailable: {{ incident.local_explanation.reason if incident.local_explanation else 'no explanation was generated.' }}</div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Traceability &amp; provenance</h2><p class="muted">Every incident links back to rows in the uploaded file and to the frozen artifacts.</p></div></div>
+    <dl class="kv">
+      <div><dt>Flow row ids</dt><dd><code>{{ incident.traceability.flow_row_ids|join(', ') if incident.traceability.flow_row_ids else '—' }}</code></dd></div>
+      <div><dt>CSV lines</dt><dd><code>{{ incident.traceability.csv_rows|join(', ') if incident.traceability.csv_rows else '—' }}</code></dd></div>
+      <div><dt>Frozen selection</dt><dd><code class="hash">{{ incident.model_provenance.frozen_selection_sha256 }}</code></dd></div>
+      <div><dt>Binary model</dt><dd><code>{{ incident.model_provenance.binary_model }}</code></dd></div>
+      <div><dt>Threshold</dt><dd><code>{{ '%.6f'|format(incident.model_provenance.alert_threshold) }}</code> ({{ incident.model_provenance.operating_rule }})</dd></div>
+      <div><dt>Model input</dt><dd>{{ incident.model_provenance.feature_set }} · {{ incident.model_provenance.input_dtype }}</dd></div>
+    </dl>
+    <div class="callout">Use <code>flows.csv</code> for the complete per-flow evidence and <code>report.json</code> for the structured version of this report.</div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>Alert timeline</h2><p class="muted">First {{ incident.traceability.first_flows|length }} flows in the incident, ordered by the corrected timestamp.</p></div></div>
+  {% if incident.traceability.first_flows %}
+  <div class="table-wrap table-tall">
+    <table class="table table-compact">
+      <thead><tr><th>Timestamp</th><th>Source</th><th>Destination</th><th>Port</th><th>Score</th><th>Fine label</th><th>Family</th><th>Row</th><th>CSV line</th></tr></thead>
+      <tbody>
+        {% for flow in incident.traceability.first_flows %}
+        <tr>
+          <td class="small">{{ flow.timestamp or '—' }}</td>
+          <td><code>{{ flow.src_ip }}</code></td>
+          <td><code>{{ flow.dst_ip }}</code></td>
+          <td>{{ flow.dst_port }}</td>
+          <td><strong>{{ '%.4f'|format(flow.score) }}</strong></td>
+          <td class="small">{{ flow.pred_label }}</td>
+          <td><span class="family-badge {{ flow.pred_family|family_class }}">{{ flow.pred_family }}</span></td>
+          <td>{{ flow.row_id }}</td>
+          <td>{{ flow.csv_row }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">No timeline rows available.</div>{% endif %}
+</section>
+
+<div class="alert alert-note">
+  <strong>Interpretation.</strong> {{ incident.disclaimer }}
+</div>
+{% endblock %}

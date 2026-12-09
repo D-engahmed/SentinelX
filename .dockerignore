@@ -1,0 +1,23 @@
+# Runtime-only build context. Raw data, notebooks, tests, and local run
+# artifacts are not needed in the image; frozen models and contract reports are.
+.git
+.gitignore
+.pytest_cache
+.venv
+**/__pycache__
+**/*.pyc
+*.egg-info
+build
+dist
+*.rar
+
+data/raw
+data/samples
+data/processed
+data/external
+notebooks
+tests
+docs
+
+app/runs
+app/logs

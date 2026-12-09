@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}SentinelX · Method and limits{% endblock %}
+{% block header_title %}Method, evidence, and limits{% endblock %}
+
+{% block content %}
+<section class="hero hero-compact">
+  <div class="hero-copy">
+    <span class="eyebrow">What this application is — and what it is not</span>
+    <h1>An inference client for a frozen, validated research pipeline.</h1>
+    <p>
+      SentinelX demonstrates the mechanics of explainable flow-based intrusion detection, incident aggregation,
+      evidence-gated ATT&amp;CK mapping, and transparent prioritisation. It is a benchmark prototype, not a
+      production SOC platform.
+    </p>
+  </div>
+</section>
+
+<div class="grid grid-two">
+  <section class="card">
+    <div class="card-head"><div><h2>Pipeline</h2><p class="muted">From upload to report, every stage is explicit.</p></div></div>
+    <ol class="steps steps-compact">
+      <li><span class="step-no">01</span><div><strong>Schema validation</strong><p>Required CIC-IDS2017 columns, numeric coercion, missing/infinite counts, duplicate flags, timestamp parsing.</p></div></li>
+      <li><span class="step-no">02</span><div><strong>Frozen inference</strong><p>Five engineered features are recomputed, the frozen preprocessor is applied, and the binary/multiclass models score a float32 matrix.</p></div></li>
+      <li><span class="step-no">03</span><div><strong>Incidents</strong><p>Alerts are grouped by source IP and predicted family with a configurable silence gap. The priority score combines confidence, severity, volume, persistence, and breadth.</p></div></li>
+      <li><span class="step-no">04</span><div><strong>Evidence</strong><p>ATT&amp;CK techniques require observable predicates; NIST CSF outcomes are capability statements. No mapping is produced from a label alone.</p></div></li>
+      <li><span class="step-no">05</span><div><strong>Report</strong><p>Per-flow CSV, incident CSV, quality JSON, structured report, Markdown report, and a SHA-256 manifest.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Model card</h2><p class="muted">The exact artifacts this app is pinned to.</p></div></div>
+    {% if model_info %}
+    <dl class="kv">
+      <div><dt>Binary detector</dt><dd><code>{{ model_info.binary_model }}</code></dd></div>
+      <div><dt>Multiclass model</dt><dd><code>{{ model_info.multiclass_model }}</code></dd></div>
+      <div><dt>Feature set</dt><dd><code>{{ model_info.feature_set }}</code></dd></div>
+      <div><dt>Input features</dt><dd>{{ model_info.n_input_features }} (51 raw + 5 engineered)</dd></div>
+      <div><dt>Model features</dt><dd>{{ model_info.n_model_features }} after frozen filters</dd></div>
+      <div><dt>Alert threshold</dt><dd><code>{{ '%.6f'|format(model_info.threshold) }}</code> ({{ model_info.operating_rule }}, chosen on validation)</dd></div>
+      <div><dt>Classes</dt><dd>{{ model_info.classes|length }} fine labels → {{ model_info.families|length }} families</dd></div>
+      <div><dt>Frozen selection SHA-256</dt><dd><code class="hash">{{ model_info.frozen_selection_sha256 }}</code></dd></div>
+      <div><dt>Binary model SHA-256</dt><dd><code class="hash">{{ model_info.binary_model_sha256 }}</code></dd></div>
+      <div><dt>Preprocessing SHA-256</dt><dd><code class="hash">{{ model_info.preprocessing_sha256 }}</code></dd></div>
+    </dl>
+    {% else %}
+    <div class="alert alert-bad">Model metadata unavailable. Check <a class="link" href="/health">/health</a>.</div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid grid-two">
+  <section class="card">
+    <div class="card-head"><div><h2>Principles</h2><p class="muted">Inherited from the project engineering baseline.</p></div></div>
+    <ul class="principles">
+      <li><strong>Reproducibility.</strong> Models, preprocessing, feature contract, and thresholds are hash-verified; the app never fits or tunes.</li>
+      <li><strong>Data integrity.</strong> Rejected rows and reasons are counted and exported; missing fields are imputed by the frozen pipeline and reported.</li>
+      <li><strong>Leakage prevention.</strong> The test partition is never used by the application. Uploaded labels are ignored.</li>
+      <li><strong>Traceability.</strong> Incidents link to flow row ids and CSV lines; the upload and every artifact have a SHA-256.</li>
+      <li><strong>Scientific honesty.</strong> Priority, severity, and ATT&amp;CK predicates are heuristics; CSF outcomes are not compliance claims.</li>
+      <li><strong>Operational safety.</strong> Upload size and row limits; no code execution; safe filenames; security headers; local-only storage.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Limits you must state when presenting this</h2><p class="muted">These are part of the result, not footnotes.</p></div></div>
+    <ul class="limits">
+      <li>The benchmark results come from a <strong>sampled</strong> CIC-IDS2017 test partition. An uploaded file is not a benchmark and has no ground truth here.</li>
+      <li>Flow data contains <strong>no asset criticality, exposure, business impact, or control effectiveness</strong>. The priority score is a ranking aid only.</li>
+      <li>The severity table, priority weights, cap values, session gap, and ATT&amp;CK evidence thresholds are <strong>heuristics</strong> recorded as configuration, not validated constants.</li>
+      <li>Heartbleed and Infiltration have too few independent test rows for an honest test estimate; the app can still score flows that resemble them, but cannot validate them.</li>
+      <li>The CIC-IDS2017 12-hour clock repair is an <strong>evidence-supported assumption</strong>; it is not verified against the official capture schedule.</li>
+      <li>Botnet and Infiltration are <strong>never mapped</strong> to ATT&amp;CK because no defensible flow-only predicate exists.</li>
+    </ul>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>API and operations</h2><p class="muted">For demonstration and integration tests.</p></div></div>
+  <div class="grid grid-two">
+    <div>
+      <h3>Endpoints</h3>
+      <dl class="kv kv-tight">
+        <div><dt><code>GET /health</code></dt><dd>Model integrity and run count.</dd></div>
+        <div><dt><code>POST /api/analyze</code></dt><dd>Multipart CSV upload; returns run id, summary, quality, timings, and top incidents.</dd></div>
+        <div><dt><code>GET /api/docs</code></dt><dd>OpenAPI UI generated by FastAPI.</dd></div>
+        <div><dt><code>GET /runs/{'{run_id}'}/download/{'{file}'}</code></dt><dd>Whitelisted artifacts.</dd></div>
+      </dl>
+    </div>
+    <div>
+      <h3>Run locally</h3>
+      <pre class="code-block">pip install -e ".[app]"
+python -m uvicorn app.main:app --reload
+
+# or, after the frozen artifacts exist:
+docker compose up --build
+
+# then open http://127.0.0.1:8000</pre>
+      <p class="small muted">Configuration reference: <code>configs/app.env.example</code>. Environment variables include
+      <code>SENTINELX_ROOT</code>, <code>SENTINELX_APP_RUNS_DIR</code>, <code>SENTINELX_APP_MAX_ROWS</code>,
+      <code>SENTINELX_APP_MAX_UPLOAD_MB</code>, and <code>SENTINELX_APP_SESSION_GAP_MIN</code>.</p>
+    </div>
+  </div>
+</section>
+
+<div class="alert alert-note">
+  <strong>Presentation language.</strong> Say “benchmark prototype on sampled flows”, “priority ranking aid”, and
+  “evidence-supported ATT&amp;CK candidates”. Do not say “production-ready”, “validated risk score”, “zero-day detection”,
+  or “NIST CSF compliant”.
+</div>
+{% endblock %}

@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+{% block title %}SentinelX · {{ run.run_id }}{% endblock %}
+{% block header_title %}Analysis result{% endblock %}
+
+{% block content %}
+<div class="result-head">
+  <div>
+    <div class="breadcrumb"><a href="/">Analyze</a><span>/</span><a href="/runs">Runs</a><span>/</span><span>{{ run.run_id }}</span></div>
+    <h1>{{ run.input.filename }}</h1>
+    <p class="muted">
+      {{ run.generated_utc }} · session gap {{ run.settings.session_gap_minutes|fmt_num(0) }} min ·
+      clock repair {{ 'applied' if run.settings.clock_repair_applied else 'not applied' }} ·
+      {{ summary.rows|fmt_int }} rows
+    </p>
+  </div>
+  <div class="result-actions">
+    <a class="btn btn-primary btn-sm" href="/runs/{{ run.run_id }}/download/report.md">Download report</a>
+    <a class="btn btn-ghost btn-sm" href="/">New analysis</a>
+  </div>
+</div>
+
+<div class="summary-grid">
+  <div class="summary-card reveal-in">
+    <span class="summary-label">Flows analyzed</span>
+    <span class="summary-value">{{ summary.rows|fmt_int }}</span>
+    <span class="summary-sub">{{ summary.time_min or 'no timestamps' }}{% if summary.time_max %} → {{ summary.time_max }}{% endif %}</span>
+  </div>
+  <div class="summary-card accent-amber reveal-in">
+    <span class="summary-label">Alerts</span>
+    <span class="summary-value">{{ summary.alerts|fmt_int }}</span>
+    <span class="summary-sub">{{ summary.alert_rate|fmt_pct }} of flows · threshold {{ '%.4f'|format(model_info.threshold) }}</span>
+  </div>
+  <div class="summary-card accent-cyan reveal-in">
+    <span class="summary-label">Incidents</span>
+    <span class="summary-value">{{ summary.incidents|fmt_int }}</span>
+    <span class="summary-sub">{{ summary.unassigned_alerts|fmt_int }} alert(s) without a timestamp</span>
+  </div>
+  <div class="summary-card accent-violet reveal-in">
+    <span class="summary-label">Top priority</span>
+    <span class="summary-value">
+      {% if summary.top_incident %}{{ '%.1f'|format(summary.top_incident.priority_score) }}{% else %}—{% endif %}
+    </span>
+    <span class="summary-sub">
+      {% if summary.top_incident %}{{ summary.top_incident.pred_family }} · {{ summary.top_incident.source_ip }}{% else %}no alerts{% endif %}
+    </span>
+  </div>
+</div>
+
+{% if summary.unclassified_alerts %}
+<div class="alert alert-warn" role="alert">
+  <strong>{{ summary.unclassified_alerts|fmt_int }} alert(s) ({{ summary.unclassified_alert_share|fmt_pct }}) are binary/multiclass disagreements.</strong>
+  The binary detector flagged the flow, but the multiclass model called it BENIGN. These incidents are labelled
+  <span class="badge badge-unclassified">Unclassified</span> and use the default severity; they are not silently assigned an attack family.
+</div>
+{% endif %}
+
+{% if quality.warnings %}
+<details class="card disclosure">
+  <summary><strong>{{ quality.warnings|length }} data-quality note(s)</strong> <span class="muted">— click to expand</span></summary>
+  <ul class="warn-list">
+    {% for warning in quality.warnings %}<li>{{ warning }}</li>{% endfor %}
+  </ul>
+</details>
+{% endif %}
+
+<div class="tabs" role="tablist" aria-label="Result sections">
+  <button class="tab active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+  <button class="tab" data-tab="incidents" role="tab" aria-selected="false">Incidents</button>
+  <button class="tab" data-tab="flows" role="tab" aria-selected="false">Flows</button>
+  <button class="tab" data-tab="explanations" role="tab" aria-selected="false">Explanations</button>
+  <button class="tab" data-tab="quality" role="tab" aria-selected="false">Data quality</button>
+  <button class="tab" data-tab="downloads" role="tab" aria-selected="false">Downloads</button>
+</div>
+
+<section class="tab-panel active" id="panel-overview" role="tabpanel">
+  <div class="grid grid-two">
+    <div class="card">
+      <div class="card-head"><div><h2>Score distribution</h2><p class="muted">All flows split by alert state; the threshold is frozen on validation.</p></div></div>
+      <div class="chart-box"><canvas id="score-chart" width="720" height="260" aria-label="Histogram of model scores"></canvas></div>
+      <div class="legend"><span class="legend-item"><span class="swatch swatch-alert"></span>alert</span><span class="legend-item"><span class="swatch swatch-normal"></span>below threshold</span></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Alert families</h2><p class="muted">Predicted family of the flows at or above the threshold.</p></div></div>
+      {% if summary.alert_family_counts %}
+      <div class="family-bars">
+        {% for family, count in summary.alert_family_counts.items() %}
+        <div class="family-bar-row">
+          <span class="family-badge {{ family|family_class }}">{{ family }}</span>
+          <span class="family-bar-track"><span class="family-bar-fill {{ family|family_class }}" style="width: {{ (100 * count / summary.alerts)|round(1) }}%"></span></span>
+          <span class="family-count">{{ count|fmt_int }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty">No alerts at the frozen threshold.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid grid-two">
+    <div class="card">
+      <div class="card-head"><div><h2>Priority distribution</h2><p class="muted">Incidents per 10-point priority band.</p></div></div>
+      <div class="chart-box"><canvas id="priority-chart" width="720" height="240" aria-label="Histogram of incident priorities"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>What the run produced</h2><p class="muted">Counts are raw rows in the upload, not operational volumes.</p></div></div>
+      <dl class="kv kv-tight">
+        <div><dt>Alerts in incidents</dt><dd>{{ summary.alerts_in_incidents|fmt_int }}</dd></div>
+        <div><dt>Alerts without a timestamp</dt><dd>{{ summary.unassigned_alerts|fmt_int }}</dd></div>
+        <div><dt>Unclassified alerts</dt><dd>{{ summary.unclassified_alerts|fmt_int }}</dd></div>
+        <div><dt>Duplicate feature rows kept</dt><dd>{{ summary.duplicate_rows|fmt_int }}</dd></div>
+        <div><dt>Score p50 / p90 / p99</dt><dd>{{ summary.score_quantiles.p50|fmt_num(4) }} / {{ summary.score_quantiles.p90|fmt_num(4) }} / {{ summary.score_quantiles.p99|fmt_num(4) }}</dd></div>
+        <div><dt>Rows rejected</dt><dd>{{ quality.rejected_rows|fmt_int }} ({{ quality.rejected.blank_record|fmt_int }} blank, {{ quality.rejected.no_feature_values|fmt_int }} no features)</dd></div>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Top incidents</h2><p class="muted">Ranked by the transparent priority score. Open an incident for evidence, ATT&amp;CK candidates, CSF outcomes, and local explanations.</p></div>
+      <a class="btn btn-ghost btn-sm" href="/runs/{{ run.run_id }}#incidents" data-open-tab="incidents">All incidents</a>
+    </div>
+    {% if incidents %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>#</th><th>Priority</th><th>Family</th><th>Source</th><th>Window</th><th>Flows</th><th>ATT&amp;CK</th><th></th></tr></thead>
+        <tbody>
+          {% for inc in incidents[:8] %}
+          <tr>
+            <td>{{ inc.rank }}</td>
+            <td><span class="priority-dot {{ inc.priority_score|priority_class }}"></span><strong>{{ '%.1f'|format(inc.priority_score) }}</strong><div class="muted small">{{ inc.priority_band }}</div></td>
+            <td><span class="family-badge {{ inc.predicted_family|family_class }}">{{ inc.predicted_family }}</span></td>
+            <td><code>{{ inc.source_ip }}</code></td>
+            <td class="small">{{ inc.window.start or '—' }}<div class="muted">{{ inc.window.duration_min|fmt_num(1) }} min</div></td>
+            <td>{{ inc.evidence.alerted_flows_in_upload|fmt_int }}</td>
+            <td class="small">{{ inc.attack_technique_candidates if inc.attack_technique_candidates and inc.attack_technique_candidates != 'no evidence-supported mapping' else '—' }}</td>
+            <td class="right"><a class="link" href="/runs/{{ run.run_id }}/incidents/{{ inc.incident_id }}">Open →</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">No incidents were produced. Lowering the threshold is a model decision and is not exposed in the app.</div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="tab-panel" id="panel-incidents" role="tabpanel">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Incident table</h2><p class="muted">Same source IP + predicted family, grouped with a {{ run.settings.session_gap_minutes|fmt_num(0) }}-minute silence threshold.</p></div>
+    </div>
+    {% if incidents %}
+    <div class="table-wrap">
+      <table class="table table-compact">
+        <thead><tr><th>#</th><th>Priority</th><th>Family</th><th>Source</th><th>Start</th><th>End</th><th>Flows</th><th>Targets</th><th>Top port</th><th>Mean score</th><th>ATT&amp;CK</th><th></th></tr></thead>
+        <tbody>
+          {% for inc in incidents %}
+          <tr>
+            <td>{{ inc.rank }}</td>
+            <td><strong>{{ '%.1f'|format(inc.priority_score) }}</strong><div class="muted small">{{ inc.priority_band }}</div></td>
+            <td><span class="family-badge {{ inc.predicted_family|family_class }}">{{ inc.predicted_family }}</span></td>
+            <td><code>{{ inc.source_ip }}</code></td>
+            <td class="small">{{ inc.window.start or '—' }}</td>
+            <td class="small">{{ inc.window.end or '—' }}</td>
+            <td>{{ inc.evidence.alerted_flows_in_upload|fmt_int }}</td>
+            <td class="small">{{ inc.evidence.distinct_destination_ips|fmt_int }} IPs / {{ inc.evidence.distinct_destination_ports|fmt_int }} ports</td>
+            <td>{{ inc.evidence.top_destination_port }}</td>
+            <td>{{ inc.evidence.mean_model_score|fmt_num(4) }}</td>
+            <td class="small">{{ inc.attack_technique_candidates if inc.attack_technique_candidates and inc.attack_technique_candidates != 'no evidence-supported mapping' else '—' }}</td>
+            <td class="right"><a class="link" href="/runs/{{ run.run_id }}/incidents/{{ inc.incident_id }}">Open →</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">No incidents to display.</div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="tab-panel" id="panel-flows" role="tabpanel">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Flow table</h2><p class="muted">Showing up to {{ preview|length|fmt_int }} of {{ summary.rows|fmt_int }} flows (highest-score alerts first, plus high-score non-alerts). The full table is in <code>flows.csv</code>.</p></div>
+    </div>
+    <div class="filter-bar">
+      <label class="filter">Search source IP<input id="flow-search" type="search" placeholder="e.g. 172.16.0.1" autocomplete="off"></label>
+      <label class="filter">Family<select id="flow-family"><option value="">All families</option>{% for family in summary.alert_family_counts.keys()|list|sort %}<option value="{{ family }}">{{ family }}</option>{% endfor %}</select></label>
+      <label class="filter-check"><input id="flow-alerts-only" type="checkbox"> Alerts only</label>
+      <span class="muted small" id="flow-count">{{ preview|length|fmt_int }} rows</span>
+    </div>
+    <div class="table-wrap table-tall">
+      <table class="table table-compact" id="flow-table">
+        <thead><tr><th>Row</th><th>CSV line</th><th>Timestamp</th><th>Source</th><th>Destination</th><th>Port</th><th>Score</th><th>Fine label</th><th>Family</th><th>Alert</th><th>Incident</th></tr></thead>
+        <tbody>
+          {% for flow in preview %}
+          <tr data-src="{{ flow.src_ip|lower }}" data-family="{{ flow.alert_family|lower }}" data-alert="{{ '1' if flow.alert else '0' }}">
+            <td>{{ flow.row_id }}</td>
+            <td>{{ flow.csv_row }}</td>
+            <td class="small">{{ flow.timestamp or '—' }}</td>
+            <td><code>{{ flow.src_ip }}</code></td>
+            <td><code>{{ flow.dst_ip }}</code></td>
+            <td>{{ flow.dst_port }}</td>
+            <td><strong>{{ '%.4f'|format(flow.score) }}</strong></td>
+            <td class="small">{{ flow.pred_label }}</td>
+            <td><span class="family-badge {{ flow.alert_family|family_class }}">{{ flow.alert_family }}</span></td>
+            <td>{% if flow.alert %}<span class="badge badge-alert">alert</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if flow.incident_id >= 0 %}<a class="link" href="/runs/{{ run.run_id }}/incidents/{{ flow.incident_id }}">#{{ flow.incident_id }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="empty" id="flow-empty" hidden>No flow matches the current filters.</div>
+  </div>
+</section>
+
+<section class="tab-panel" id="panel-explanations" role="tabpanel">
+  <div class="grid grid-two">
+    <div class="card">
+      <div class="card-head"><div><h2>What the model relies on</h2><p class="muted">Permutation importance on a reference sample (drop in weighted average precision when a feature is shuffled).</p></div></div>
+      {% if global_importance %}
+      <div class="importance-list">
+        {% for item in global_importance[:15] %}
+        <div class="importance-row">
+          <span class="importance-label" title="{{ item.feature }}">{{ item.feature }}</span>
+          <span class="importance-track"><span class="importance-fill" style="width: {{ (100 * (item.importance_mean / global_importance[0].importance_mean))|round(1) }}%"></span></span>
+          <span class="importance-value">{{ item.importance_mean|fmt_num(4) }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="small muted">Reference ranking generated from the frozen binary model; it describes model behaviour, not attack causation.</p>
+      {% else %}
+      <div class="empty">The global importance asset is not available. Local explanations below still work.</div>
+      {% endif %}
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Local explanation for a top incident</h2><p class="muted">Exact tree SHAP for the highest-score alert in the selected incident.</p></div></div>
+      <label class="field">
+        <span class="field-label">Incident</span>
+        <select id="explanation-select">
+          {% for inc in incidents %}
+          {% if explanations.get(inc.incident_id|string) %}
+          <option value="{{ inc.incident_id }}">#{{ inc.incident_id }} · {{ inc.predicted_family }} · priority {{ '%.1f'|format(inc.priority_score) }}</option>
+          {% endif %}
+          {% endfor %}
+        </select>
+      </label>
+      <div id="explanation-panel" class="explanation-panel" aria-live="polite"></div>
+      <p class="small muted">A positive contribution pushed the score up; a negative contribution pushed it down. SHAP describes the model's arithmetic, not malicious intent.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Global versus local</h2><p class="muted">Global importance answers “what does the model use across flows?”; local SHAP answers “why did this alert score high?”</p></div></div>
+    <div class="alert alert-note">
+      Correlated features can share credit unpredictably. Treat explanations as diagnostic evidence about the model,
+      and always pair them with the raw flow fields in the incident report.
+    </div>
+  </div>
+</section>
+
+<section class="tab-panel" id="panel-quality" role="tabpanel">
+  <div class="grid grid-three">
+    <div class="summary-card"><span class="summary-label">Input rows</span><span class="summary-value">{{ quality.input_rows|fmt_int }}</span></div>
+    <div class="summary-card accent-cyan"><span class="summary-label">Accepted</span><span class="summary-value">{{ quality.accepted_rows|fmt_int }}</span></div>
+    <div class="summary-card accent-amber"><span class="summary-label">Rejected</span><span class="summary-value">{{ quality.rejected_rows|fmt_int }}</span></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Row accounting</h2><p class="muted">Nothing is dropped silently. Rejected rows are listed in <code>rejected.csv</code>.</p></div></div>
+    <div class="grid grid-two">
+      <dl class="kv">
+        <div><dt>Blank records</dt><dd>{{ quality.rejected.blank_record|fmt_int }}</dd></div>
+        <div><dt>No feature values</dt><dd>{{ quality.rejected.no_feature_values|fmt_int }}</dd></div>
+        <div><dt>Accounting holds</dt><dd>{{ 'yes' if quality.row_accounting_ok else 'NO — investigate' }}</dd></div>
+        <div><dt>Duplicate feature rows</dt><dd>{{ quality.duplicate_feature_rows|fmt_int }} (kept, flagged)</dd></div>
+      </dl>
+      <dl class="kv">
+        <div><dt>Missing feature cells</dt><dd>{{ quality.missing_value_cells|fmt_int }}</dd></div>
+        <div><dt>Non-numeric values</dt><dd>{{ quality.non_numeric_values|length|fmt_int }} column(s)</dd></div>
+        <div><dt>Infinite values</dt><dd>{{ quality.inf_values|length|fmt_int }} column(s)</dd></div>
+        <div><dt>Timestamp method</dt><dd><code>{{ quality.timestamp.method }}</code></dd></div>
+      </dl>
+    </div>
+  </div>
+
+  <div class="grid grid-two">
+    <div class="card">
+      <div class="card-head"><div><h2>Missing values</h2><p class="muted">Top columns by missing count. The frozen pipeline imputes with training medians.</p></div></div>
+      {% if quality.missing_values %}
+      <div class="table-wrap table-tall">
+        <table class="table table-compact">
+          <thead><tr><th>Column</th><th>Missing</th></tr></thead>
+          <tbody>
+            {% for column, count in quality.missing_values.items() %}
+            {% if loop.index <= 20 %}<tr><td><code>{{ column }}</code></td><td>{{ count|fmt_int }}</td></tr>{% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<div class="empty">No missing feature values.</div>{% endif %}
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Timeline and clock</h2><p class="muted">The CIC repair is an evidence-supported assumption, not a verified capture schedule.</p></div></div>
+      <dl class="kv">
+        <div><dt>Parsed</dt><dd>{{ quality.timestamp.parsed|fmt_int }} / {{ quality.accepted_rows|fmt_int }}</dd></div>
+        <div><dt>Failed</dt><dd>{{ quality.timestamp.failed|fmt_int }} (scored, not grouped)</dd></div>
+        <div><dt>Clock repair requested</dt><dd>{{ 'yes' if quality.timestamp.requested else 'no' }}</dd></div>
+        <div><dt>Clock repair applied</dt><dd>{{ 'yes' if quality.timestamp.applied else 'no' }}</dd></div>
+        <div><dt>Rows shifted</dt><dd>{{ quality.timestamp.affected_rows|fmt_int }}</dd></div>
+        <div><dt>Detected 24-hour values</dt><dd>{{ 'yes' if quality.timestamp.detected_24h_values else 'no' }}</dd></div>
+      </dl>
+      <div class="callout">{{ quality.timestamp.note }}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Columns</h2><p class="muted">The model contract is strict; extra columns are ignored, required columns are enforced.</p></div></div>
+    <dl class="kv">
+      <div><dt>Required columns</dt><dd>{{ quality.columns.required_columns }}</dd></div>
+      <div><dt>Extra columns ignored</dt><dd>{{ quality.columns.extra_column_count|fmt_int }}{% if quality.columns.extra_columns %} — {{ quality.columns.extra_columns|join(', ') }}{% endif %}</dd></div>
+      <div><dt>Label columns ignored</dt><dd>{{ quality.columns.label_columns_present|join(', ') if quality.columns.label_columns_present else 'none' }}</dd></div>
+      <div><dt>Renamed headers</dt><dd>{{ quality.columns.renamed_columns|join(', ') if quality.columns.renamed_columns else 'none' }}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="tab-panel" id="panel-downloads" role="tabpanel">
+  <div class="card">
+    <div class="card-head"><div><h2>Artifacts</h2><p class="muted">All files are in <code>app/runs/{{ run.run_id }}/</code>. The manifest records SHA-256 values.</p></div></div>
+    <div class="download-grid">
+      {% for name, label, description in [
+        ('report.md', 'Markdown report', 'Human-readable incident report with disclaimers and evidence.'),
+        ('report.json', 'Structured report', 'Machine-readable incidents, priority components, ATT&CK, CSF, explanations, traceability.'),
+        ('flows.csv', 'Flow results', 'Per-flow scores, predicted labels, family probabilities, incident ids.'),
+        ('incidents.csv', 'Incident table', 'Ranked incidents with priority components and evidence.'),
+        ('quality.json', 'Data-quality report', 'Row accounting, missingness, timestamp parsing, warnings.'),
+        ('rejected.csv', 'Rejected rows', 'Row numbers and rejection reasons.'),
+        ('run.json', 'Run manifest', 'Model provenance, settings, counts, timings.'),
+        ('manifest.json', 'Artifact hashes', 'SHA-256 of every artifact in this run.'),
+        ('processing.log', 'Processing log', 'Timings and warnings for this run.'),
+        ('flows_preview.json', 'Flow preview', 'The rows embedded in the flow table.'),
+      ] %}
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/{{ name }}">
+        <span class="download-name">{{ label }}</span>
+        <span class="download-file"><code>{{ name }}</code></span>
+        <span class="download-desc">{{ description }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Model provenance</h2><p class="muted">Pinned to the frozen selection; nothing is refitted per run.</p></div></div>
+    <dl class="kv">
+      <div><dt>Input SHA-256</dt><dd><code class="hash">{{ run.input.get('sha256') or 'not recorded (older run)' }}</code></dd></div>
+      <div><dt>Binary model</dt><dd><code>{{ model_info.binary_model }}</code></dd></div>
+      <div><dt>Multiclass model</dt><dd><code>{{ model_info.multiclass_model }}</code></dd></div>
+      <div><dt>Feature set</dt><dd><code>{{ model_info.feature_set }}</code></dd></div>
+      <div><dt>Alert threshold</dt><dd><code>{{ '%.6f'|format(model_info.threshold) }}</code> ({{ model_info.operating_rule }})</dd></div>
+      <div><dt>Frozen selection SHA-256</dt><dd><code class="hash">{{ model_info.frozen_selection_sha256 }}</code></dd></div>
+      <div><dt>Binary model SHA-256</dt><dd><code class="hash">{{ model_info.binary_model_sha256 }}</code></dd></div>
+      <div><dt>Preprocessing SHA-256</dt><dd><code class="hash">{{ model_info.preprocessing_sha256 }}</code></dd></div>
+      <div><dt>Model input</dt><dd>{{ model_info.n_model_features }} features · {{ model_info.input_dtype }}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<script type="application/json" id="result-data">{{ charts|tojson }}</script>
+<script type="application/json" id="explanation-data">{{ explanations|tojson }}</script>
+{% endblock %}
