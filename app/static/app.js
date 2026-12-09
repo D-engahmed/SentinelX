@@ -510,6 +510,56 @@
     update();
   }
 
+  /* ---------------------------------------------------------- navigation drawer */
+  function initDrawer() {
+    var toggle = document.querySelector(".nav-toggle");
+    var drawer = document.querySelector("#main-drawer");
+    var backdrop = document.querySelector(".drawer-backdrop");
+    var html = document.documentElement;
+    if (!toggle || !drawer || !backdrop) return;
+
+    var isOpen = false;
+    var previousFocus = null;
+
+    function open() {
+      isOpen = true;
+      toggle.setAttribute("aria-expanded", "true");
+      drawer.setAttribute("aria-hidden", "false");
+      drawer.setAttribute("aria-modal", "true");
+      drawer.classList.add("open");
+      backdrop.classList.add("open");
+      html.classList.add("drawer-open");
+      previousFocus = document.activeElement;
+      var firstFocusable = drawer.querySelector("a, button, input, select, [tabindex]:not([tabindex='-1'])");
+      if (firstFocusable) firstFocusable.focus();
+    }
+
+    function close() {
+      isOpen = false;
+      toggle.setAttribute("aria-expanded", "false");
+      drawer.setAttribute("aria-hidden", "true");
+      drawer.removeAttribute("aria-modal");
+      drawer.classList.remove("open");
+      backdrop.classList.remove("open");
+      html.classList.remove("drawer-open");
+      if (previousFocus) previousFocus.focus();
+    }
+
+    toggle.addEventListener("click", function () {
+      isOpen ? close() : open();
+    });
+
+    backdrop.addEventListener("click", close);
+
+    drawer.querySelectorAll("a").forEach(function (link) {
+      link.addEventListener("click", close);
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && isOpen) close();
+    });
+  }
+
   /* ------------------------------------------------------------------- boot */
   document.addEventListener("DOMContentLoaded", function () {
     try { initTabs(); } catch (err) { /* tabs are an enhancement */ }
@@ -517,5 +567,6 @@
     try { initCharts(); } catch (err) { /* charts are an enhancement */ }
     try { initFlowFilters(); } catch (err) { /* the table remains visible */ }
     try { initExplanations(); } catch (err) { /* explanations remain in the report */ }
+    try { initDrawer(); } catch (err) { /* the drawer toggle is an enhancement */ }
   });
 })();

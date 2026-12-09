@@ -11,7 +11,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar" aria-label="Primary navigation">
+    <aside class="sidebar" id="main-drawer" aria-label="Primary navigation" aria-hidden="true">
       <a class="brand" href="/">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" role="img"><path d="M16 4l10 3.4v7.3c0 6.6-4.2 10.8-10 13.3C10.2 25.5 6 21.3 6 14.7V7.4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 16l3.2 3.2L21 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -51,8 +51,14 @@
       </div>
     </aside>
 
+    <div class="drawer-backdrop" aria-hidden="true"></div>
+
     <div class="main-wrap">
       <header class="topbar">
+        <button class="nav-toggle" aria-expanded="false" aria-controls="main-drawer" aria-label="Toggle navigation">
+          <span class="sr-only">Menu</span>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
         <div class="topbar-title">
           {% block header_title %}Analyst console{% endblock %}
         </div>

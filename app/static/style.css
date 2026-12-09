@@ -61,6 +61,7 @@ pre { margin: 0; padding: 14px 16px; background: #080e17; border: 1px solid var(
 ::selection { background: rgba(34, 211, 238, 0.28); color: #fff; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; white-space: nowrap; }
 
 /* Scrollbars */
 * { scrollbar-width: thin; scrollbar-color: #2a3d59 #0a101b; }
@@ -341,6 +342,25 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .btn.is-loading::before { content: ""; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 1.15rem;
+  line-height: 1;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.nav-toggle:hover { border-color: var(--faint); background: rgba(255, 255, 255, 0.06); }
+.nav-toggle[aria-expanded="true"] { border-color: var(--cyan); color: var(--cyan); background: rgba(34, 211, 238, 0.1); }
+
 /* --------------------------------------------------------------- key/value */
 .kv { display: grid; gap: 9px; margin: 0; }
 .kv > div { display: grid; grid-template-columns: minmax(120px, 0.8fr) minmax(0, 1.2fr); gap: 12px; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid rgba(29, 44, 67, 0.65); }
@@ -551,18 +571,47 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 @media (max-width: 920px) {
   :root { --sidebar: 100%; }
   .app-shell { display: block; }
-  .sidebar { position: relative; flex-direction: row; align-items: center; gap: 14px; width: 100%; height: auto; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .nav-toggle { display: inline-flex; }
+  .topbar-meta { display: none; }
+  .topbar { position: relative; padding: 10px 20px; }
+  .sidebar {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    transform: translateX(-100%);
+    transition: transform var(--dur-standard) var(--ease-out);
+    z-index: 50;
+    overflow-y: auto;
+    padding: 16px;
+    border-right: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  .sidebar.open { transform: translateX(0); }
   .brand { flex: 0 0 auto; }
   .brand-text small { display: none; }
   .brand-mark { width: 34px; height: 34px; }
   .brand-mark svg { width: 21px; height: 21px; }
-  .nav { flex: 0 0 auto; flex-direction: row; gap: 2px; }
-  .nav-item { padding: 8px 10px; font-size: 0.81rem; }
-  .nav-item.active { box-shadow: inset 0 -2px 0 var(--cyan); }
-  .sidebar-foot { display: none; }
-  .topbar { position: relative; padding: 10px 20px; }
+  .nav { flex-direction: column; gap: 4px; width: 100%; }
+  .nav-item { width: 100%; padding: 10px 12px; font-size: 0.9rem; justify-content: flex-start; }
+  .nav-item.active { box-shadow: inset 2px 0 0 var(--cyan); background: linear-gradient(90deg, rgba(34, 211, 238, 0.14), rgba(34, 211, 238, 0.02)); border-color: rgba(34, 211, 238, 0.18); }
+  .sidebar-foot { display: block; padding-top: 16px; border-top: 1px solid var(--line); margin-top: 26px; }
   .content { padding: 22px 20px 44px; }
   .footer { padding: 14px 20px 20px; }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 10, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-standard) var(--ease-out);
+    z-index: 40;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+  html.drawer-open, body.drawer-open { overflow: hidden; }
 }
 @media (max-width: 760px) {
   body { font-size: 14px; }
