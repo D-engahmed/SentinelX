@@ -66,6 +66,7 @@
 <div class="tabs" role="tablist" aria-label="Result sections">
   <button class="tab active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
   <button class="tab" data-tab="incidents" role="tab" aria-selected="false">Incidents</button>
+  <button class="tab" data-tab="governance" role="tab" aria-selected="false">GRC &amp; Governance</button>
   <button class="tab" data-tab="flows" role="tab" aria-selected="false">Flows</button>
   <button class="tab" data-tab="explanations" role="tab" aria-selected="false">Explanations</button>
   <button class="tab" data-tab="quality" role="tab" aria-selected="false">Data quality</button>
@@ -118,7 +119,7 @@
   <div class="card">
     <div class="card-head">
       <div><h2>Top incidents</h2><p class="muted">Ranked by the transparent priority score. Open an incident for evidence, ATT&amp;CK candidates, CSF outcomes, and local explanations.</p></div>
-      <a class="btn btn-ghost btn-sm" href="/runs/{{ run.run_id }}#incidents" data-open-tab="incidents">All incidents</a>
+      <a class="btn btn-ghost btn-sm" href="/runs/{{ run.run_id }}#incidents" data-open-tab="incidents">Incident reports</a>
     </div>
     {% if incidents %}
     <div class="table-wrap">
@@ -149,7 +150,7 @@
 <section class="tab-panel" id="panel-incidents" role="tabpanel">
   <div class="card">
     <div class="card-head">
-      <div><h2>Incident table</h2><p class="muted">Same source IP + predicted family, grouped with a {{ run.settings.session_gap_minutes|fmt_num(0) }}-minute silence threshold.</p></div>
+      <div><h2>Incident reports</h2><p class="muted">Showing {{ incidents|length|fmt_int }} detailed report(s) out of {{ summary.incidents|fmt_int }} incident(s). The full ranked incident table is available as incidents.csv under Downloads. Grouping uses the same source IP + predicted family and a {{ run.settings.session_gap_minutes|fmt_num(0) }}-minute silence threshold.</p></div>
     </div>
     {% if incidents %}
     <div class="table-wrap">
@@ -177,6 +178,77 @@
     </div>
     {% else %}
     <div class="empty">No incidents to display.</div>
+    {% endif %}
+  </div>
+</section>
+
+
+<section class="tab-panel" id="panel-governance" role="tabpanel">
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2>Governance and security references</h2>
+        <p class="muted">External sentinelx-grc engine · family-level advisory mapping · per-run outputs.</p>
+      </div>
+    </div>
+    {% if grc.status == "provisional" %}
+    <div class="alert alert-warn" role="alert">
+      <strong>Provisional GRC estimate — not a calibrated cyber-risk score.</strong>
+      The detector currently supplies raw predict_proba scores from flows already above the alert threshold. Noisy-OR assumes independence between flow events, which has not been validated, and this alert-filtered aggregate may be upward-biased versus a full window. Impact is declared per family and is not based on asset criticality.
+      ATT&amp;CK references are family-level advisory mappings, not proof of a technique.
+    </div>
+    <dl class="kv kv-tight">
+      <div><dt>Incidents assessed</dt><dd>{{ grc.items_total|fmt_int }}</dd></div>
+      <div><dt>Mapping version</dt><dd>{{ grc.mapping_version or "unknown" }}</dd></div>
+      <div><dt>Recorded mapping review</dt><dd>{{ grc.mapping_review.recorded_state if grc.mapping_review else "unknown" }}</dd></div>
+      <div><dt>Probability calibration</dt><dd>Not calibrated / not verified</dd></div>
+    </dl>
+    <div class="download-grid">
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/grc_report.pdf">
+        <span class="download-name">GRC PDF report</span>
+        <span class="download-file"><code>grc_report.pdf</code></span>
+        <span class="download-desc">Provisional 5x5 assessment, family references, methodology and limitations.</span>
+      </a>
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/grc_register.csv">
+        <span class="download-name">GRC CSV register</span>
+        <span class="download-file"><code>grc_register.csv</code></span>
+        <span class="download-desc">Sanitized risk register with masked source addresses.</span>
+      </a>
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/grc_register.json">
+        <span class="download-name">GRC JSON register</span>
+        <span class="download-file"><code>grc_register.json</code></span>
+        <span class="download-desc">Machine-readable register with mapping and review metadata.</span>
+      </a>
+    </div>
+    {% if grc.items %}
+    <h3>Highest provisional GRC estimates</h3>
+    <div class="table-wrap">
+      <table class="table table-compact">
+        <thead><tr><th>Incident</th><th>Family</th><th>Source (masked)</th><th>5x5 score</th><th>Level</th><th>ATT&amp;CK references</th><th>Controls</th></tr></thead>
+        <tbody>
+          {% for item in grc.items %}
+          <tr>
+            <td><a class="link" href="/runs/{{ run.run_id }}/incidents/{{ item.incident_id }}">#{{ item.incident_id }}</a></td>
+            <td>{{ item.predicted_family }}</td>
+            <td><code>{{ item.src_ip }}</code></td>
+            <td><strong>{{ item.grc_score }}/25</strong></td>
+            <td>{{ item.grc_level }}</td>
+            <td class="small">{% for technique in item.mitre %}{{ technique.id }}{% if not loop.last %}, {% endif %}{% endfor %}{% if not item.mapped %}<span class="muted"> · generic fallback</span>{% endif %}</td>
+            <td class="small">NIST: {{ item.nist_csf|join(", ") }}<br>ISO: {{ item.iso27001|join(", ") }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% elif grc.status == "no_incidents" %}
+    <div class="empty">No incidents were produced in this run, so there is no GRC register to assess.</div>
+    {% else %}
+    <div class="alert alert-warn" role="status">
+      GRC status: <strong>{{ grc.status or "unavailable" }}</strong>.
+      {{ grc.reason or "No GRC assessment was produced for this run." }}
+      Install the project with the grc extra to enable the governance engine.
+    </div>
     {% endif %}
   </div>
 </section>
@@ -336,7 +408,7 @@
         ('report.md', 'Markdown report', 'Human-readable incident report with disclaimers and evidence.'),
         ('report.json', 'Structured report', 'Machine-readable incidents, priority components, ATT&CK, CSF, explanations, traceability.'),
         ('flows.csv', 'Flow results', 'Per-flow scores, predicted labels, family probabilities, incident ids.'),
-        ('incidents.csv', 'Incident table', 'Ranked incidents with priority components and evidence.'),
+        ('incidents.csv', 'Complete incident table', 'Full ranked incident table with priority components and evidence; not limited to detailed report cards.'),
         ('quality.json', 'Data-quality report', 'Row accounting, missingness, timestamp parsing, warnings.'),
         ('rejected.csv', 'Rejected rows', 'Row numbers and rejection reasons.'),
         ('run.json', 'Run manifest', 'Model provenance, settings, counts, timings.'),
@@ -350,6 +422,28 @@
         <span class="download-desc">{{ description }}</span>
       </a>
       {% endfor %}
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/grc_assessment.json">
+        <span class="download-name">GRC assessment metadata</span>
+        <span class="download-file"><code>grc_assessment.json</code></span>
+        <span class="download-desc">Probability-calibration status, package pin, mapping version and limitations.</span>
+      </a>
+      {% if grc.status == "provisional" %}
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/grc_report.pdf">
+        <span class="download-name">GRC PDF report</span>
+        <span class="download-file"><code>grc_report.pdf</code></span>
+        <span class="download-desc">Provisional 5x5 assessment and governance references.</span>
+      </a>
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/grc_register.csv">
+        <span class="download-name">GRC CSV register</span>
+        <span class="download-file"><code>grc_register.csv</code></span>
+        <span class="download-desc">Sanitized register with masked hosts.</span>
+      </a>
+      <a class="download-card" href="/runs/{{ run.run_id }}/download/grc_register.json">
+        <span class="download-name">GRC JSON register</span>
+        <span class="download-file"><code>grc_register.json</code></span>
+        <span class="download-desc">Machine-readable governance register.</span>
+      </a>
+      {% endif %}
     </div>
   </div>
   <div class="card">

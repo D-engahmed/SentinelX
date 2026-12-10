@@ -21,7 +21,7 @@ from app.config import Settings
 from app.inference import score_flows
 from app.main import create_app
 from app.model_registry import load_bundle
-from app.reporting import DOWNLOAD_WHITELIST
+from app.reporting import DOWNLOAD_WHITELIST, GRC_DOWNLOAD_WHITELIST
 from app.service import execute_run
 from app.validation import (
     UploadError,
@@ -254,7 +254,10 @@ def test_service_writes_a_complete_traceable_run(app_settings, bundle, demo_byte
     assert report["reports"][0]["priority_score"] is not None
 
     manifest = json.loads((result.artifacts.run_dir / "manifest.json").read_text(encoding="utf-8"))
-    assert set(manifest["artifacts"]) == DOWNLOAD_WHITELIST - {"manifest.json"}
+    artifact_names = set(manifest["artifacts"])
+    assert DOWNLOAD_WHITELIST - {"manifest.json"} <= artifact_names
+    assert artifact_names <= (DOWNLOAD_WHITELIST | GRC_DOWNLOAD_WHITELIST) - {"manifest.json"}
+    assert "grc_assessment.json" in artifact_names
 
 
 def test_no_alert_upload_writes_and_renders_a_clean_empty_state(app_settings, bundle):

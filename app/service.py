@@ -155,9 +155,9 @@ def read_preview(settings: Settings, run_id: str) -> list[dict]:
 
 
 def artifact_path(settings: Settings, run_id: str, filename: str) -> Path | None:
-    from app.reporting import DOWNLOAD_WHITELIST
+    from app.reporting import DOWNLOAD_WHITELIST, GRC_DOWNLOAD_WHITELIST
 
-    if filename not in DOWNLOAD_WHITELIST:
+    if filename not in DOWNLOAD_WHITELIST | GRC_DOWNLOAD_WHITELIST:
         return None
     run_dir = (settings.runs_dir / run_id).resolve()
     if run_dir.parent != settings.runs_dir.resolve():

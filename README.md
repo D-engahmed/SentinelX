@@ -1,6 +1,6 @@
 # SentinelX
 
-Explainable hybrid network intrusion detection system with automated incident prioritization and compliance mapping.
+Explainable flow-based Network Intrusion Detection and analyst-triage application using frozen supervised models, evidence-based incident analytics, and governance references.
 First dataset: CIC-IDS2017. Planned secondary dataset: UNSW-NB15.
 
 The engineering baseline (phases, quality gates, definition of done) is in
@@ -11,8 +11,10 @@ Method: sample-first, evidence-driven, then full-scale generalization.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e ".[notebooks,dev,explain,app]"
+pip install -e ".[notebooks,dev,explain,app,grc]"
 ```
+
+The FastAPI/Jinja2 application uses the pinned external `sentinelx-grc` engine for provisional family-level ATT&CK, NIST CSF and ISO/IEC 27001 references, 5x5 estimates, and CSV/JSON/PDF reports. SentinelX does not embed the package's Streamlit UI. The current model scores are not calibrated, so GRC likelihood bands and levels are explicitly provisional; they are not validated organizational cyber-risk scores or proof that a technique occurred.
 
 ## Data
 
