@@ -220,13 +220,13 @@
         <span class="download-desc">Machine-readable register with mapping and review metadata.</span>
       </a>
     </div>
-    {% if grc.items %}
+    {% if grc.get("items") %}
     <h3>Highest provisional GRC estimates</h3>
     <div class="table-wrap">
       <table class="table table-compact">
         <thead><tr><th>Incident</th><th>Family</th><th>Source (masked)</th><th>5x5 score</th><th>Level</th><th>ATT&amp;CK references</th><th>Controls</th></tr></thead>
         <tbody>
-          {% for item in grc.items %}
+          {% for item in grc.get("items") %}
           <tr>
             <td><a class="link" href="/runs/{{ run.run_id }}/incidents/{{ item.incident_id }}">#{{ item.incident_id }}</a></td>
             <td>{{ item.predicted_family }}</td>

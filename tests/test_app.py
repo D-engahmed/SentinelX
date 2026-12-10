@@ -353,6 +353,29 @@ def test_pages_uploads_downloads_and_error_pages(app_settings, bundle, demo_byte
         assert payload["top_incidents"][0]["incident_id"] is not None
 
 
+def test_grc_governance_tab_renders_items_as_list(app_settings, bundle, demo_bytes):
+    """Regression test: the GRC governance panel must iterate grc["items"] (a list),
+    not grc.items (the dict method). Iterating the method raised TypeError and 500ed
+    the result page whenever GRC produced a provisional assessment."""
+    application = create_app(settings=app_settings, bundle=bundle)
+    with TestClient(application) as client:
+        upload = client.post(
+            "/analyze",
+            files={"file": ("demo.csv", demo_bytes, "text/csv")},
+            data={"clock_repair": "on", "gap_minutes": "10"},
+            follow_redirects=False,
+        )
+        assert upload.status_code == 303
+        location = upload.headers["location"]
+        run_id = location.rsplit("/", 1)[-1]
+
+        page = client.get(location)
+        assert page.status_code == 200, page.content.decode("utf-8", "replace")[-500:]
+        assert b"Governance and security references" in page.content
+        # The provisional GRC table (items as a list) renders without a TypeError.
+        assert b"Highest provisional GRC estimates" in page.content
+
+
 def test_api_enforces_upload_size_and_row_limits(app_settings, bundle):
     limits = replace(app_settings, max_upload_mb=1, max_rows=2)
     application = create_app(settings=limits, bundle=bundle)
