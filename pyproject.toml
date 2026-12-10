@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sentinelx"
 version = "0.1.0"
-description = "Explainable hybrid network intrusion detection with incident prioritization"
+description = "Explainable flow-based intrusion detection with evidence-based incident triage and governance references"
 requires-python = ">=3.10"
 dependencies = [
     "pandas>=2.0",

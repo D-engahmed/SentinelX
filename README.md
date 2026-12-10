@@ -1,6 +1,6 @@
 # SentinelX
 
-Explainable hybrid network intrusion detection system with automated incident prioritization and compliance mapping.
+Explainable flow-based Network Intrusion Detection and analyst-triage application using frozen supervised models, evidence-based incident analytics, and governance references.
 First dataset: CIC-IDS2017. Planned secondary dataset: UNSW-NB15.
 
 The engineering baseline (phases, quality gates, definition of done) is in
