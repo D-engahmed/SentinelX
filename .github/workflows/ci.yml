@@ -97,18 +97,42 @@ jobs:
       - run: python -m pip install -e ".[dev,notebooks]" nbformat
       - run: |
           python - <<'PY'
-          import json, glob, sys
+          import glob
+          import json
+          import sys
+
+          import nbformat
+
           ok = True
           for path in sorted(glob.glob("notebooks/*.ipynb")):
               with open(path, encoding="utf-8") as f:
-                  nb = json.load(f)
-              nbformat.validate(nb)
-              # Every code cell must have an execution_count of None (clean,
-              # unexecuted) so notebooks are reproducible from a clean kernel.
-              for cell in nb.get("cells", []):
-                  if cell.get("cell_type") == "code" and cell.get("execution_count") not in (None, 0):
-                      print(f"{path}: code cell executed (count={cell.get('execution_count')})")
+                  notebook = json.load(f)
+
+              try:
+                  nbformat.validate(notebook)
+              except Exception as exc:
+                  print(f"{path}: invalid notebook structure: {exc}")
+                  ok = False
+                  continue
+
+              # Preserve committed execution outputs: they are useful research
+              # evidence. Validate their metadata instead of requiring every
+              # notebook to be cleared before CI.
+              for index, cell in enumerate(notebook.get("cells", [])):
+                  if cell.get("cell_type") != "code":
+                      continue
+
+                  count = cell.get("execution_count")
+                  outputs = cell.get("outputs", [])
+                  if count is not None and (
+                      isinstance(count, bool) or not isinstance(count, int) or count < 1
+                  ):
+                      print(f"{path}: code cell {index} has invalid execution_count={count!r}")
                       ok = False
+                  if outputs and count is None:
+                      print(f"{path}: code cell {index} has outputs but no execution_count")
+                      ok = False
+
           sys.exit(0 if ok else 1)
           PY
 
