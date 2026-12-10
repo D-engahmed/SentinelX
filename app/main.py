@@ -35,6 +35,7 @@ MEDIA_TYPES = {
     ".json": "application/json; charset=utf-8",
     ".md": "text/markdown; charset=utf-8",
     ".log": "text/plain; charset=utf-8",
+    ".pdf": "application/pdf",
 }
 
 
@@ -248,6 +249,7 @@ def create_app(settings: Settings | None = None, bundle: ModelBundle | None = No
                 "preview": preview,
                 "explanations": explanations,
                 "charts": charts,
+                "grc": report.get("grc", {"status": "unavailable", "available": False}),
                 "global_importance": load_global_importance(settings),
                 "app_version": __version__,
             },
@@ -386,6 +388,7 @@ def create_app(settings: Settings | None = None, bundle: ModelBundle | None = No
                 "timings": result.timings,
                 "model": bundle.info(),
                 "top_incidents": result.artifacts.reports.get("reports", []),
+                "grc": result.artifacts.reports.get("grc", {"status": "unavailable", "available": False}),
             }
         )
 
