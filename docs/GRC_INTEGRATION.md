@@ -36,12 +36,16 @@ The serving path does not use dataset truth labels.
 
 ## Important scientific limitation
 
-The current app's binary `score_binary` values are raw `predict_proba`
+The current app's binary score_binary values are raw predict_proba
 outputs. A fitted calibration artifact has not been verified in the current
-runtime path. Therefore:
+runtime path. The incident builder also assigns only thresholded alert flows to
+incidents, so the adapter aggregates that selected subset rather than every flow
+in a full time window. Therefore:
 
-- noisy-OR is recorded as an aggregation of raw model scores, not a calibrated
-  probability;
+- noisy-OR is recorded as an aggregation of raw, alert-filtered model scores,
+  not a calibrated full-window probability;
+- selection on the alert threshold can bias the aggregate upward relative to a
+  full-window probability;
 - the package's likelihood bands and 5×5 levels are **provisional**;
 - flow dependence violates an unverified independence assumption in noisy-OR;
 - the family impact values are declared package metadata, not values calculated

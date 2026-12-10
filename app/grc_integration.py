@@ -167,7 +167,7 @@ def write_grc_artifacts(
         "package": "sentinelx-grc",
         "package_commit": GRC_PACKAGE_COMMIT,
         "probability_status": "uncalibrated_raw_model_scores",
-        "probability_method": "noisy-OR over per-flow binary predict_proba scores",
+        "probability_method": "noisy-OR over raw binary predict_proba scores for thresholded alert flows assigned to each incident",
         "calibration": {
             "status": "not_calibrated",
             "note": (
@@ -177,6 +177,7 @@ def write_grc_artifacts(
         },
         "method_limitations": [
             "Noisy-OR assumes independent flow events; dependence between flows has not been validated.",
+            "Only flows already above the binary alert threshold and assigned to the incident are aggregated; this selected subset is not a full time-window probability and may be upward-biased.",
             "Family-level ATT&CK references are advisory mappings, not evidence that a technique occurred.",
             "Impact is declared per family and is not calculated from asset criticality or business impact.",
             "The 5x5 result is not a validated organizational cyber-risk score.",
@@ -298,8 +299,8 @@ def write_grc_artifacts(
             mask_ips=True,
             title="SentinelX provisional GRC assessment",
             source_note=(
-                "Predicted incident families from SentinelX. Raw, uncalibrated model scores are "
-                "aggregated with noisy-OR; likelihood bands and 5x5 levels are provisional."
+                "Predicted incident families from SentinelX. Raw, uncalibrated scores from thresholded "
+                "alert flows assigned to each incident are aggregated with noisy-OR; this is not a full-window probability, and likelihood bands and 5x5 levels are provisional."
             ),
             calibration_ece=None,
             mapping=mapping,

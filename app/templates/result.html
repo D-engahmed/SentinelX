@@ -194,8 +194,7 @@
     {% if grc.status == "provisional" %}
     <div class="alert alert-warn" role="alert">
       <strong>Provisional GRC estimate — not a calibrated cyber-risk score.</strong>
-      The detector currently supplies raw predict_proba scores. Noisy-OR assumes independence between flow events,
-      which has not been validated. Impact is declared per family and is not based on asset criticality.
+      The detector currently supplies raw predict_proba scores from flows already above the alert threshold. Noisy-OR assumes independence between flow events, which has not been validated, and this alert-filtered aggregate may be upward-biased versus a full window. Impact is declared per family and is not based on asset criticality.
       ATT&amp;CK references are family-level advisory mappings, not proof of a technique.
     </div>
     <dl class="kv kv-tight">
