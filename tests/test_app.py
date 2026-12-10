@@ -367,7 +367,6 @@ def test_grc_governance_tab_renders_items_as_list(app_settings, bundle, demo_byt
         )
         assert upload.status_code == 303
         location = upload.headers["location"]
-        run_id = location.rsplit("/", 1)[-1]
 
         page = client.get(location)
         assert page.status_code == 200, page.content.decode("utf-8", "replace")[-500:]
