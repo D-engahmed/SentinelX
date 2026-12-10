@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+from jinja2 import Environment
 
 import numpy as np
 import pandas as pd
@@ -96,3 +99,15 @@ def test_grc_outputs_are_provisional_and_export_masked_registers(tmp_path):
     assert register_json["_meta"]["mapping_version"]
     assessment_json = json.loads(files["grc_assessment.json"].read_text(encoding="utf-8"))
     assert assessment_json["method_limitations"]
+
+
+def test_result_template_parses_and_exposes_the_native_grc_panel():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "app" / "templates" / "result.html").read_text(encoding="utf-8")
+
+    Environment().parse(source)
+
+    assert 'data-tab="governance"' in source
+    assert 'id="panel-governance"' in source
+    assert "GRC PDF report" in source
+    assert "not a calibrated cyber-risk score" in source
