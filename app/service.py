@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.analysis import build_incidents, build_summary
 from app.config import Settings
+from app.grc_view import load_grc_status
 from app.inference import score_flows
 from app.model_registry import ModelBundle
 from app.reporting import RunArtifacts, write_artifacts
@@ -105,6 +106,7 @@ def list_runs(settings: Settings, limit: int = 25) -> list[dict]:
                 "top_priority": (summary.get("top_incident") or {}).get("priority_score"),
                 "top_family": (summary.get("top_incident") or {}).get("pred_family"),
                 "gap_minutes": meta.get("settings", {}).get("session_gap_minutes"),
+                "grc": load_grc_status(run_dir),
                 "path": run_dir,
             }
         )
@@ -155,9 +157,9 @@ def read_preview(settings: Settings, run_id: str) -> list[dict]:
 
 
 def artifact_path(settings: Settings, run_id: str, filename: str) -> Path | None:
-    from app.reporting import DOWNLOAD_WHITELIST
+    from app.reporting import DOWNLOAD_WHITELIST, GRC_DOWNLOAD_WHITELIST
 
-    if filename not in DOWNLOAD_WHITELIST:
+    if filename not in DOWNLOAD_WHITELIST | GRC_DOWNLOAD_WHITELIST:
         return None
     run_dir = (settings.runs_dir / run_id).resolve()
     if run_dir.parent != settings.runs_dir.resolve():

@@ -1,36 +1,54 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, metric, breadcrumb %}
 {% block title %}SentinelX · Method and limits{% endblock %}
-{% block header_title %}Method, evidence, and limits{% endblock %}
+{% block topbar_section %}Platform / Method &amp; limits{% endblock %}
 
 {% block content %}
-<section class="hero hero-compact">
-  <div class="hero-copy">
-    <span class="eyebrow">What this application is — and what it is not</span>
-    <h1>An inference client for a frozen, validated research pipeline.</h1>
-    <p>
-      SentinelX demonstrates the mechanics of explainable flow-based intrusion detection, incident aggregation,
-      evidence-gated ATT&amp;CK mapping, and transparent prioritisation. It is a benchmark prototype, not a
-      production SOC platform.
+<header class="page-head">
+  <div class="page-head-copy">
+    {{ breadcrumb([("Platform", None), ("Method & limits", None)]) }}
+    <h1>Method, evidence, and limits</h1>
+    <p class="page-lede">
+      SentinelX demonstrates the mechanics of explainable flow-based intrusion detection, incident
+      aggregation, evidence-gated ATT&amp;CK mapping, and transparent prioritisation. It is a benchmark
+      prototype, not a production SOC platform.
     </p>
   </div>
-</section>
+  <div class="page-head-actions">
+    <a class="btn btn-secondary" href="/health" target="_blank" rel="noopener">{{ icon("activity", 15) }} Inspect health</a>
+    <a class="btn btn-ghost" href="/runs">Run history</a>
+  </div>
+</header>
 
-<div class="grid grid-two">
-  <section class="card">
-    <div class="card-head"><div><h2>Pipeline</h2><p class="muted">From upload to report, every stage is explicit.</p></div></div>
-    <ol class="steps steps-compact">
-      <li><span class="step-no">01</span><div><strong>Schema validation</strong><p>Required CIC-IDS2017 columns, numeric coercion, missing/infinite counts, duplicate flags, timestamp parsing.</p></div></li>
-      <li><span class="step-no">02</span><div><strong>Frozen inference</strong><p>Five engineered features are recomputed, the frozen preprocessor is applied, and the binary/multiclass models score a float32 matrix.</p></div></li>
-      <li><span class="step-no">03</span><div><strong>Incidents</strong><p>Alerts are grouped by source IP and predicted family with a configurable silence gap. The priority score combines confidence, severity, volume, persistence, and breadth.</p></div></li>
-      <li><span class="step-no">04</span><div><strong>Evidence</strong><p>ATT&amp;CK techniques require observable predicates; NIST CSF outcomes are capability statements. No mapping is produced from a label alone.</p></div></li>
-      <li><span class="step-no">05</span><div><strong>Report</strong><p>Per-flow CSV, incident CSV, quality JSON, structured report, Markdown report, and a SHA-256 manifest.</p></div></li>
+<div class="notice notice-info" role="note">
+  <span class="notice-icon">{{ icon("info", 18) }}</span>
+  <div>
+    <strong>What this application is — and what it is not.</strong>
+    <p>It is an inference client pinned to a frozen research pipeline. It is not production detection, not a validated risk model, and not a compliance or certification tool. The limitations below are part of the result, not footnotes.</p>
+  </div>
+</div>
+
+<div class="content-grid content-grid-2">
+  <section class="panel">
+    <div class="panel-head compact">
+      <div><span class="section-kicker">Pipeline</span><h2>From upload to report</h2><p>Every stage is explicit and recorded.</p></div>
+    </div>
+    <ol class="pipeline pipeline-vertical">
+      <li><span class="pipeline-no">01</span><div><strong>Schema validation</strong><p>Required CIC-IDS2017 columns, numeric coercion, missing/infinite counts, duplicate flags, timestamp parsing.</p></div></li>
+      <li><span class="pipeline-no">02</span><div><strong>Frozen inference</strong><p>Five engineered features are recomputed, the frozen preprocessor is applied, and the binary/multiclass models score a float32 matrix.</p></div></li>
+      <li><span class="pipeline-no">03</span><div><strong>Incidents</strong><p>Alerts are grouped by source IP and predicted family with a configurable silence gap. The priority score combines confidence, severity, volume, persistence, and breadth.</p></div></li>
+      <li><span class="pipeline-no">04</span><div><strong>Evidence</strong><p>ATT&amp;CK techniques require observable predicates; NIST CSF outcomes are capability statements. No mapping is produced from a label alone.</p></div></li>
+      <li><span class="pipeline-no">05</span><div><strong>Report</strong><p>Per-flow CSV, incident CSV, quality JSON, structured report, Markdown report, and a SHA-256 manifest.</p></div></li>
     </ol>
   </section>
 
-  <section class="card">
-    <div class="card-head"><div><h2>Model card</h2><p class="muted">The exact artifacts this app is pinned to.</p></div></div>
+  <section class="panel">
+    <div class="panel-head compact">
+      <div><span class="section-kicker">Model card</span><h2>The exact artifacts</h2><p>Hash-verified on startup and recorded in every run.</p></div>
+      {% if model_info %}{{ status_badge("ok", "Verified") }}{% else %}{{ status_badge("danger", "Unavailable") }}{% endif %}
+    </div>
     {% if model_info %}
-    <dl class="kv">
+    <dl class="spec-list">
       <div><dt>Binary detector</dt><dd><code>{{ model_info.binary_model }}</code></dd></div>
       <div><dt>Multiclass model</dt><dd><code>{{ model_info.multiclass_model }}</code></dd></div>
       <div><dt>Feature set</dt><dd><code>{{ model_info.feature_set }}</code></dd></div>
@@ -38,20 +56,51 @@
       <div><dt>Model features</dt><dd>{{ model_info.n_model_features }} after frozen filters</dd></div>
       <div><dt>Alert threshold</dt><dd><code>{{ '%.6f'|format(model_info.threshold) }}</code> ({{ model_info.operating_rule }}, chosen on validation)</dd></div>
       <div><dt>Classes</dt><dd>{{ model_info.classes|length }} fine labels → {{ model_info.families|length }} families</dd></div>
-      <div><dt>Frozen selection SHA-256</dt><dd><code class="hash">{{ model_info.frozen_selection_sha256 }}</code></dd></div>
-      <div><dt>Binary model SHA-256</dt><dd><code class="hash">{{ model_info.binary_model_sha256 }}</code></dd></div>
-      <div><dt>Preprocessing SHA-256</dt><dd><code class="hash">{{ model_info.preprocessing_sha256 }}</code></dd></div>
+      <div><dt>Frozen selection SHA-256</dt><dd><code class="hash break-all">{{ model_info.frozen_selection_sha256 }}</code></dd></div>
+      <div><dt>Binary model SHA-256</dt><dd><code class="hash break-all">{{ model_info.binary_model_sha256 }}</code></dd></div>
+      <div><dt>Preprocessing SHA-256</dt><dd><code class="hash break-all">{{ model_info.preprocessing_sha256 }}</code></dd></div>
     </dl>
     {% else %}
-    <div class="alert alert-bad">Model metadata unavailable. Check <a class="link" href="/health">/health</a>.</div>
+    <div class="inline-empty">Model metadata unavailable. Check <a href="/health">/health</a> for the exact error.</div>
     {% endif %}
   </section>
 </div>
 
-<div class="grid grid-two">
-  <section class="card">
-    <div class="card-head"><div><h2>Principles</h2><p class="muted">Inherited from the project engineering baseline.</p></div></div>
-    <ul class="principles">
+<section class="panel grc-about-panel">
+  <div class="panel-head">
+    <div>
+      <span class="section-kicker">GRC integration</span>
+      <h2>Governance references are provisional</h2>
+      <p>Read the qualification before using any GRC value in a decision, report, or presentation.</p>
+    </div>
+    <span class="status status-warn"><span class="status-dot" aria-hidden="true"></span>Not calibrated</span>
+  </div>
+  <div class="content-grid content-grid-2">
+    <ul class="limitation-list">
+      <li><strong>Likelihood is uncalibrated.</strong> It is banded from raw <code>predict_proba</code> scores after a noisy-OR over flows already above the alert threshold.</li>
+      <li><strong>Noisy-OR assumes independent flows.</strong> Dependence between flows has not been validated, and the alert-filtered subset may be upward-biased versus a full time window.</li>
+      <li><strong>Impact is declared per family.</strong> It is not derived from asset criticality, exposure, business impact, or control effectiveness.</li>
+      <li><strong>ATT&amp;CK mappings are advisory.</strong> Family-level references describe plausible techniques, not evidence that a technique occurred. Evidence-gated findings are shown separately.</li>
+      <li><strong>The 5×5 result is not validated organizational risk.</strong> It is a provisional decision aid. NIST CSF and ISO references are pointers, not compliance findings, certification, or audit evidence.</li>
+    </ul>
+    <div>
+      <h3>What is real in a run</h3>
+      <dl class="spec-list">
+        <div><dt>GRC status</dt><dd>Read from <code>grc_assessment.json</code>; run history distinguishes available, no incidents, unavailable, failed, and not generated.</dd></div>
+        <div><dt>Item values</dt><dd>Likelihood, impact, score, level, references, rationale, and evidence limits are read from the generated register, not recalculated in the UI.</dd></div>
+        <div><dt>Exports</dt><dd>Assessment JSON, CSV register, JSON register, and PDF are served from the run artifact directory and covered by the SHA-256 manifest.</dd></div>
+        <div><dt>Qualification</dt><dd>The provisional warning, calibration state, package pin, mapping review state, and limitations are visible on every GRC page.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<div class="content-grid content-grid-2">
+  <section class="panel">
+    <div class="panel-head compact">
+      <div><span class="section-kicker">Engineering baseline</span><h2>Principles</h2><p>Inherited from the project baseline.</p></div>
+    </div>
+    <ul class="principle-list">
       <li><strong>Reproducibility.</strong> Models, preprocessing, feature contract, and thresholds are hash-verified; the app never fits or tunes.</li>
       <li><strong>Data integrity.</strong> Rejected rows and reasons are counted and exported; missing fields are imputed by the frozen pipeline and reported.</li>
       <li><strong>Leakage prevention.</strong> The test partition is never used by the application. Uploaded labels are ignored.</li>
@@ -61,9 +110,11 @@
     </ul>
   </section>
 
-  <section class="card">
-    <div class="card-head"><div><h2>Limits you must state when presenting this</h2><p class="muted">These are part of the result, not footnotes.</p></div></div>
-    <ul class="limits">
+  <section class="panel">
+    <div class="panel-head compact">
+      <div><span class="section-kicker">Limits</span><h2>What you must state</h2><p>These qualifications travel with every result.</p></div>
+    </div>
+    <ul class="limitation-list">
       <li>The benchmark results come from a <strong>sampled</strong> CIC-IDS2017 test partition. An uploaded file is not a benchmark and has no ground truth here.</li>
       <li>Flow data contains <strong>no asset criticality, exposure, business impact, or control effectiveness</strong>. The priority score is a ranking aid only.</li>
       <li>The severity table, priority weights, cap values, session gap, and ATT&amp;CK evidence thresholds are <strong>heuristics</strong> recorded as configuration, not validated constants.</li>
@@ -74,37 +125,40 @@
   </section>
 </div>
 
-<section class="card">
-  <div class="card-head"><div><h2>API and operations</h2><p class="muted">For demonstration and integration tests.</p></div></div>
-  <div class="grid grid-two">
+<section class="panel">
+  <div class="panel-head">
+    <div><span class="section-kicker">Operations</span><h2>API and local setup</h2><p>For demonstration and integration tests.</p></div>
+    <a class="btn btn-secondary btn-sm" href="/api/docs" target="_blank" rel="noopener">OpenAPI {{ icon("external", 14) }}</a>
+  </div>
+  <div class="content-grid content-grid-2">
     <div>
       <h3>Endpoints</h3>
-      <dl class="kv kv-tight">
+      <dl class="spec-list">
         <div><dt><code>GET /health</code></dt><dd>Model integrity and run count.</dd></div>
         <div><dt><code>POST /api/analyze</code></dt><dd>Multipart CSV upload; returns run id, summary, quality, timings, and top incidents.</dd></div>
         <div><dt><code>GET /api/docs</code></dt><dd>OpenAPI UI generated by FastAPI.</dd></div>
-        <div><dt><code>GET /runs/{'{run_id}'}/download/{'{file}'}</code></dt><dd>Whitelisted artifacts.</dd></div>
+        <div><dt><code>GET /runs/{run_id}/download/{file}</code></dt><dd>Whitelisted artifacts, including GRC exports when present.</dd></div>
       </dl>
     </div>
     <div>
       <h3>Run locally</h3>
-      <pre class="code-block">pip install -e ".[app]"
+      <pre class="code-block">pip install -e ".[app,explain,grc]"
 python -m uvicorn app.main:app --reload
 
 # or, after the frozen artifacts exist:
 docker compose up --build
 
 # then open http://127.0.0.1:8000</pre>
-      <p class="small muted">Configuration reference: <code>configs/app.env.example</code>. Environment variables include
-      <code>SENTINELX_ROOT</code>, <code>SENTINELX_APP_RUNS_DIR</code>, <code>SENTINELX_APP_MAX_ROWS</code>,
-      <code>SENTINELX_APP_MAX_UPLOAD_MB</code>, and <code>SENTINELX_APP_SESSION_GAP_MIN</code>.</p>
+      <p class="small muted">Configuration reference: <code>configs/app.env.example</code>. Environment variables include <code>SENTINELX_ROOT</code>, <code>SENTINELX_APP_RUNS_DIR</code>, <code>SENTINELX_APP_MAX_ROWS</code>, <code>SENTINELX_APP_MAX_UPLOAD_MB</code>, and <code>SENTINELX_APP_SESSION_GAP_MIN</code>.</p>
     </div>
   </div>
 </section>
 
-<div class="alert alert-note">
-  <strong>Presentation language.</strong> Say “benchmark prototype on sampled flows”, “priority ranking aid”, and
-  “evidence-supported ATT&amp;CK candidates”. Do not say “production-ready”, “validated risk score”, “zero-day detection”,
-  or “NIST CSF compliant”.
+<div class="notice notice-warning">
+  <span class="notice-icon">{{ icon("alert-triangle", 18) }}</span>
+  <div>
+    <strong>Presentation language.</strong>
+    <p>Say “benchmark prototype on sampled flows”, “priority ranking aid”, and “evidence-supported ATT&amp;CK candidates”. Do not say “production-ready”, “validated risk score”, “zero-day detection”, or “NIST CSF compliant”. GRC outputs are provisional and uncalibrated.</p>
+  </div>
 </div>
 {% endblock %}

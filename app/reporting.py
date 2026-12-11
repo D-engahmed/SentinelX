@@ -74,7 +74,10 @@ DOWNLOAD_WHITELIST = {
     "manifest.json",
     "processing.log",
     "flows_preview.json",
+    "grc_assessment.json",
 }
+
+GRC_DOWNLOAD_WHITELIST = {"grc_register.csv", "grc_register.json", "grc_report.pdf"}
 
 
 @dataclass(frozen=True)
@@ -371,6 +374,11 @@ def write_artifacts(
     write_json(preview_path, _flow_preview(result.scores, settings.max_flow_preview))
     files["flows_preview.json"] = preview_path
 
+    from app.grc_integration import write_grc_artifacts
+
+    grc_assessment, grc_files = write_grc_artifacts(result.incidents, result.scores, run_dir)
+    files.update(grc_files)
+
     generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
     run_meta = {
         "run_id": run_id,
@@ -395,6 +403,7 @@ def write_artifacts(
         "summary": summary,
         "quality": prepared.quality,
         "timings": timings,
+        "grc": grc_assessment,
         "row_accounting": {
             "input_rows": prepared.quality["input_rows"],
             "accepted_rows": prepared.quality["accepted_rows"],
@@ -423,6 +432,7 @@ def write_artifacts(
     reports["summary"] = summary
     reports["model_info"] = model_info
     reports["quality"] = prepared.quality
+    reports["grc"] = grc_assessment
     report_path = run_dir / "report.json"
     write_json(report_path, reports)
     files["report.json"] = report_path

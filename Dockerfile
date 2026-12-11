@@ -46,7 +46,11 @@ RUN mkdir -p models reports/advanced_models_cic_ids2017 \
     reports/preprocessing_cic_ids2017 /data/runs /data/logs \
     && chown -R sentinelx:sentinelx /opt/sentinelx /data
 
-RUN pip install --no-cache-dir ".[app]"
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && pip install --no-cache-dir ".[app,grc]" \
+    && apt-get purge -y --auto-remove git \
+    && rm -rf /var/lib/apt/lists/*
 
 USER sentinelx
 EXPOSE 8000

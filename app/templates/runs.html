@@ -1,40 +1,128 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, metric, breadcrumb %}
 {% block title %}SentinelX · Runs{% endblock %}
-{% block header_title %}Analysis runs{% endblock %}
+{% block topbar_section %}Workspace / Runs{% endblock %}
 
 {% block content %}
-<div class="result-head">
-  <div>
-    <h1>Run history</h1>
-    <p class="muted">Each run stores its input metadata, quality report, per-flow results, incident report, and artifact hashes.</p>
-  </div>
-  <a class="btn btn-primary btn-sm" href="/">New analysis</a>
-</div>
+{% set ns = namespace(with_grc=0, incidents=0, alerts=0) %}
+{% for run in runs %}
+  {% if run.grc.available %}{% set ns.with_grc = ns.with_grc + 1 %}{% endif %}
+  {% set ns.incidents = ns.incidents + run.incidents %}
+  {% set ns.alerts = ns.alerts + run.alerts %}
+{% endfor %}
 
-<section class="card">
-  <div class="card-head"><div><h2>{{ runs|length }} run(s)</h2><p class="muted">Newest first. Stored locally under <code>app/runs/</code>.</p></div></div>
+<header class="page-head">
+  <div class="page-head-copy">
+    {{ breadcrumb([("Workspace", None), ("Runs", None)]) }}
+    <h1>Run history</h1>
+    <p class="page-lede">
+      Every run stores its input metadata, quality report, per-flow results, incident report, and
+      artifact hashes. GRC availability is read from each run's own assessment artifact.
+    </p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-primary" href="/">{{ icon("play", 15) }} New analysis</a>
+  </div>
+</header>
+
+<section class="metric-strip metric-strip-4" aria-label="Run inventory">
+  {{ metric("Runs stored", runs|length, "newest first · up to 50 shown") }}
+  {{ metric("GRC assessments", ns.with_grc, "available from real run artifacts", "accent") }}
+  {{ metric("Incidents ranked", ns.incidents|fmt_int, "across the runs shown") }}
+  {{ metric("Alerts raised", ns.alerts|fmt_int, "flow-level alerts at the frozen threshold") }}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="section-kicker">Inventory</span>
+      <h2>Analysis runs</h2>
+      <p>Open a run to inspect incidents, explanations, governance references, and evidence exports.</p>
+    </div>
+  </div>
+
   {% if runs %}
+  <div class="table-toolbar">
+    <label class="search-field" for="run-search">
+      {{ icon("search", 15) }}
+      <input id="run-search" type="search" placeholder="Filter by run ID or dataset" autocomplete="off">
+    </label>
+    <label class="select-field" for="grc-filter">
+      <span>GRC</span>
+      <select id="grc-filter">
+        <option value="">All states</option>
+        <option value="provisional">Assessment available</option>
+        <option value="no_incidents">No incidents</option>
+        <option value="not_generated">Not generated</option>
+        <option value="unavailable">Unavailable</option>
+        <option value="error">Failed</option>
+        <option value="failed">Failed (unreadable)</option>
+      </select>
+    </label>
+    <span class="toolbar-count" id="runs-visible-count">{{ runs|length }} run(s)</span>
+  </div>
+
   <div class="table-wrap">
-    <table class="table">
-      <thead><tr><th>Run</th><th>File</th><th>Rows</th><th>Alerts</th><th>Incidents</th><th>Top priority</th><th>Gap</th><th></th></tr></thead>
+    <table class="data-table runs-table" id="runs-table">
+      <caption class="sr-only">Analysis run history</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="col-run">Run</th>
+          <th scope="col" class="col-dataset">Dataset</th>
+          <th scope="col" class="num col-metrics">Rows</th>
+          <th scope="col" class="num col-metrics">Alerts</th>
+          <th scope="col" class="num col-metrics">Incidents</th>
+          <th scope="col" class="num col-priority">Top priority</th>
+          <th scope="col" class="col-grc">GRC assessment</th>
+          <th scope="col" class="col-open"><span class="sr-only">Open</span></th>
+        </tr>
+      </thead>
       <tbody>
         {% for run in runs %}
-        <tr>
-          <td><code>{{ run.run_id }}</code><div class="muted small">{{ run.generated_utc }}</div></td>
-          <td>{{ run.filename }}</td>
-          <td>{{ run.rows|fmt_int }}</td>
-          <td>{{ run.alerts|fmt_int }}</td>
-          <td>{{ run.incidents|fmt_int }}</td>
-          <td>{% if run.top_priority is not none %}<span class="priority-dot {{ run.top_priority|priority_class }}"></span>{{ '%.1f'|format(run.top_priority) }}{% else %}—{% endif %}</td>
-          <td>{{ run.gap_minutes|fmt_num(0) }} min</td>
-          <td class="right"><a class="link" href="/runs/{{ run.run_id }}">Open →</a></td>
+        <tr data-search="{{ (run.run_id ~ ' ' ~ run.filename)|lower }}" data-grc="{{ run.grc.key }}">
+          <td class="col-run">
+            <a class="mono row-primary" href="/runs/{{ run.run_id }}">{{ run.run_id }}</a>
+            <span class="cell-sub">{{ run.generated_utc }}</span>
+          </td>
+          <td class="col-dataset">
+            <span class="cell-file">{{ run.filename }}</span>
+            <span class="cell-sub">session gap {{ run.gap_minutes|fmt_num(0) }} min</span>
+          </td>
+          <td class="num col-metrics">{{ run.rows|fmt_int }}</td>
+          <td class="num col-metrics">{{ run.alerts|fmt_int }}</td>
+          <td class="num col-metrics">{{ run.incidents|fmt_int }}</td>
+          <td class="num col-priority">
+            {% if run.top_priority is not none %}
+            <strong>{{ '%.1f'|format(run.top_priority) }}</strong>
+            {% if run.top_family %}<span class="cell-sub">{{ run.top_family }}</span>{% endif %}
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td class="col-grc">
+            {{ status_badge(run.grc.tone, run.grc.label) }}
+            <span class="cell-sub">{{ run.grc.detail }}</span>
+          </td>
+          <td class="right col-open"><a class="row-action" href="/runs/{{ run.run_id }}" aria-label="Open run {{ run.run_id }}">Open {{ icon("arrow-right", 14) }}</a></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  <div class="empty-state" id="runs-filter-empty" hidden>
+    <span class="empty-state-icon">{{ icon("search", 20) }}</span>
+    <strong>No run matches the current filters.</strong>
+    <p>Clear the search or choose a different GRC state.</p>
+  </div>
   {% else %}
-  <div class="empty">No runs yet. <a class="link" href="/">Analyze the demo CSV</a> to create one.</div>
+  <div class="empty-state">
+    <span class="empty-state-icon">{{ icon("grid", 20) }}</span>
+    <strong>No runs have been stored yet.</strong>
+    <p>Analyze a CIC-IDS2017 CSV to create the first run and its artifacts.</p>
+    <a class="btn btn-secondary btn-sm" href="/">Go to Analyze</a>
+  </div>
   {% endif %}
 </section>
+
+<div class="scope-note">
+  <strong>Reading the GRC column.</strong> <em>Assessment available</em> means a provisional assessment artifact exists; it is not a calibrated risk score. <em>Not generated</em> means the run predates GRC output or the optional engine was unavailable. Open the run for the full state and reason.
+</div>
 {% endblock %}

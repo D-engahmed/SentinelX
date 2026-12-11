@@ -21,7 +21,7 @@ from app.config import Settings
 from app.inference import score_flows
 from app.main import create_app
 from app.model_registry import load_bundle
-from app.reporting import DOWNLOAD_WHITELIST
+from app.reporting import DOWNLOAD_WHITELIST, GRC_DOWNLOAD_WHITELIST
 from app.service import execute_run
 from app.validation import (
     UploadError,
@@ -254,7 +254,10 @@ def test_service_writes_a_complete_traceable_run(app_settings, bundle, demo_byte
     assert report["reports"][0]["priority_score"] is not None
 
     manifest = json.loads((result.artifacts.run_dir / "manifest.json").read_text(encoding="utf-8"))
-    assert set(manifest["artifacts"]) == DOWNLOAD_WHITELIST - {"manifest.json"}
+    artifact_names = set(manifest["artifacts"])
+    assert DOWNLOAD_WHITELIST - {"manifest.json"} <= artifact_names
+    assert artifact_names <= (DOWNLOAD_WHITELIST | GRC_DOWNLOAD_WHITELIST) - {"manifest.json"}
+    assert "grc_assessment.json" in artifact_names
 
 
 def test_no_alert_upload_writes_and_renders_a_clean_empty_state(app_settings, bundle):
@@ -348,6 +351,38 @@ def test_pages_uploads_downloads_and_error_pages(app_settings, bundle, demo_byte
         assert payload["summary"]["rows"] == 1500
         assert payload["model"]["input_dtype"] == "float32"
         assert payload["top_incidents"][0]["incident_id"] is not None
+
+
+def test_grc_governance_tab_renders_items_as_list(app_settings, bundle, demo_bytes):
+    """Regression test: the GRC governance panel must iterate grc["items"] (a list),
+    not grc.items (the dict method). Iterating the method raised TypeError and 500ed
+    the result page whenever GRC produced a provisional assessment."""
+    application = create_app(settings=app_settings, bundle=bundle)
+    with TestClient(application) as client:
+        upload = client.post(
+            "/analyze",
+            files={"file": ("demo.csv", demo_bytes, "text/csv")},
+            data={"clock_repair": "on", "gap_minutes": "10"},
+            follow_redirects=False,
+        )
+        assert upload.status_code == 303
+        location = upload.headers["location"]
+        run_id = location.rsplit("/", 1)[-1]
+
+        page = client.get(location)
+        assert page.status_code == 200, page.content.decode("utf-8", "replace")[-500:]
+        assert b"Governance and security references" in page.content
+        # The provisional GRC table (items as a list) renders without a TypeError.
+        assert b"Highest provisional GRC estimates" in page.content
+        assert b"Open GRC assessment" in page.content
+        assert b'id="grc-register"' in page.content
+
+        # Run history must expose the real artifact state, not imply that every
+        # run has an assessment.
+        runs_page = client.get("/runs")
+        assert runs_page.status_code == 200
+        assert b'data-grc="provisional"' in runs_page.content
+        assert f'data-search="{run_id.lower()}'.encode() in runs_page.content
 
 
 def test_api_enforces_upload_size_and_row_limits(app_settings, bundle):

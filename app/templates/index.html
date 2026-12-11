@@ -1,189 +1,236 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, metric, breadcrumb %}
 {% block title %}SentinelX · Analyze flow data{% endblock %}
-{% block header_title %}Analyze network flows{% endblock %}
+{% block topbar_section %}Workspace / Analyze{% endblock %}
 
 {% block content %}
-<section class="hero">
-  <div class="hero-copy">
-    <span class="eyebrow">Explainable hybrid NIDS · CIC-IDS2017</span>
-    <h1>Turn flow records into a ranked, evidence-backed incident list.</h1>
-    <p>
-      Upload a supported network-flow CSV. SentinelX validates the schema against the frozen model contract,
-      scores every flow, explains the model's evidence, groups alerts into incidents, and exports a traceable report.
+<header class="page-head">
+  <div class="page-head-copy">
+    {{ breadcrumb([("Workspace", None), ("Analyze", None)]) }}
+    <h1>Analyze network flows</h1>
+    <p class="page-lede">
+      Upload a CIC-IDS2017 flow CSV. SentinelX validates it against the frozen feature contract,
+      scores every flow, groups alerts into incidents, and writes a traceable run with an optional
+      provisional GRC assessment.
     </p>
-    <div class="hero-points">
-      <span>Frozen, hash-verified models</span>
-      <span>No fitting at request time</span>
-      <span>No silent row deletion</span>
-    </div>
   </div>
-  <div class="hero-stats">
-    <div class="stat reveal-in">
-      <span class="stat-value">{{ model_info.n_input_features if model_info else '—' }}</span>
-      <span class="stat-label">input features</span>
-    </div>
-    <div class="stat reveal-in">
-      <span class="stat-value">{{ model_info.n_model_features if model_info else '—' }}</span>
-      <span class="stat-label">model features</span>
-    </div>
-    <div class="stat reveal-in">
-      <span class="stat-value">{{ '%.4f'|format(model_info.threshold) if model_info else '—' }}</span>
-      <span class="stat-label">alert threshold</span>
-    </div>
-    <div class="stat reveal-in">
-      <span class="stat-value">{{ model_info.classes|length if model_info else '—' }}</span>
-      <span class="stat-label">fine classes</span>
-    </div>
+  <div class="page-head-actions">
+    {% if demo_available %}
+    <a class="btn btn-secondary" href="/demo.csv" download>
+      {{ icon("download", 16) }} Download demo CSV
+    </a>
+    {% endif %}
+    <a class="btn btn-ghost" href="/runs">Run history {{ icon("arrow-right", 15) }}</a>
   </div>
-</section>
+</header>
 
 {% if model_error %}
-<div class="alert alert-bad" role="alert">
-  <strong>Model unavailable.</strong> {{ model_error }}
-  <div class="small muted">The app can start, but analysis is disabled until the frozen artifacts are restored.</div>
+<div class="notice notice-danger" role="alert">
+  <span class="notice-icon">{{ icon("alert-triangle", 18) }}</span>
+  <div>
+    <strong>Analysis is disabled: the frozen model bundle failed integrity or could not be loaded.</strong>
+    <p>{{ model_error }} Check <a href="/health">/health</a> for the exact state. Nothing will be scored until the artifacts pass their SHA-256 checks.</p>
+  </div>
 </div>
 {% endif %}
 
-<div class="grid grid-main">
-  <section class="card upload-card">
-    <div class="card-head">
+<section class="metric-strip metric-strip-4" aria-label="Model and upload limits">
+  {{ metric("Model", "Ready" if model_info else "Unavailable", "hash-verified frozen artifacts" if model_info else "analysis disabled", "ok" if model_info else "danger") }}
+  {{ metric("Alert threshold", ('%.4f'|format(model_info.threshold)) if model_info else "—", ("operating rule " ~ model_info.operating_rule) if model_info else "not loaded", "accent") }}
+  {{ metric("Feature contract", (model_info.n_input_features|string ~ " input") if model_info else "—", (model_info.n_model_features|string ~ " model features · " ~ model_info.feature_set) if model_info else "not loaded") }}
+  {{ metric("Upload limits", (max_upload_mb|string ~ " MB"), (max_rows|fmt_int ~ " rows max · CIC-IDS2017 CSV")) }}
+</section>
+
+<div class="analyze-layout">
+  <section class="panel upload-panel">
+    <div class="panel-head">
       <div>
-        <h2>1. Upload flow records</h2>
-        <p class="muted">CSV only. The file must contain the CIC-IDS2017 flow columns required by the frozen feature contract.</p>
+        <span class="section-kicker">Step 1 · Input</span>
+        <h2>Upload flow records</h2>
+        <p>CSV only. The file is processed on this host and stored with the run artifacts.</p>
       </div>
-      <span class="badge badge-soft">max {{ max_upload_mb }} MB · {{ '{:,}'.format(max_rows) }} rows</span>
+      <span class="chip">{{ icon("database", 14) }} CIC-IDS2017</span>
     </div>
 
-    <form action="/analyze" method="post" enctype="multipart/form-data" id="upload-form" data-max-mb="{{ max_upload_mb }}">
-      <label class="dropzone" id="dropzone" for="file-input">
-        <input id="file-input" name="file" type="file" accept=".csv,text/csv,text/plain" required>
-        <span class="dropzone-icon" aria-hidden="true">⇪</span>
-        <span class="dropzone-title">Drop a CSV here or click to browse</span>
-        <span class="dropzone-hint" id="file-hint">The file stays on this machine. Nothing is sent to a third party.</span>
-      </label>
-
-      <div class="form-grid">
-        <label class="field">
-          <span class="field-label">CIC-IDS2017 clock repair</span>
-          <select name="clock_repair">
-            <option value="on" selected>Apply 12-hour repair (hours 1–7 → afternoon)</option>
-            <option value="off">Use the recorded clock as-is</option>
-          </select>
-          <span class="field-help">Evidence-supported assumption for the CIC export; skipped automatically if the file already uses 24-hour values.</span>
-        </label>
-        <label class="field">
-          <span class="field-label">Incident session gap (minutes)</span>
-          <input name="gap_minutes" type="number" min="1" max="120" step="1" value="{{ gap_default|int }}">
-          <span class="field-help">Alerted flows with the same source IP and family are grouped until a longer silence.</span>
-        </label>
+    <form id="analyze-form" action="/analyze" method="post" enctype="multipart/form-data" data-max-mb="{{ max_upload_mb }}">
+      <div class="dropzone" id="dropzone">
+        <input id="file-input" name="file" type="file" accept=".csv,text/csv" required aria-describedby="file-hint">
+        <span class="dropzone-icon" aria-hidden="true">{{ icon("upload", 24) }}</span>
+        <span class="dropzone-title">Drop a CIC-IDS2017 CSV here</span>
+        <span class="dropzone-sub">or <span class="link-like">browse files</span></span>
+        <span class="dropzone-hint" id="file-hint">UTF-8 CSV · max {{ max_upload_mb }} MB · max {{ max_rows|fmt_int }} rows</span>
+        <span class="dropzone-selection" id="file-selection" hidden></span>
       </div>
 
-      <div class="form-actions">
-        <button class="btn btn-primary" type="submit" {% if not model_info %}disabled{% endif %}>
-          Run analysis
-          <span aria-hidden="true">→</span>
+      <div class="form-section">
+        <div class="form-section-head">
+          <h3>Run settings</h3>
+          <span>Applied to this run only</span>
+        </div>
+        <div class="form-grid">
+          <label class="field" for="gap-minutes">
+            <span class="field-label">Session gap <span class="field-hint">minutes</span></span>
+            <span class="field-control">
+              <input id="gap-minutes" name="gap_minutes" type="number" min="0.1" max="1440" step="0.1" value="{{ gap_default }}" inputmode="decimal">
+              <span class="field-suffix">min</span>
+            </span>
+            <span class="field-help">Silence threshold for grouping alerts from the same source and family.</span>
+          </label>
+
+          <label class="check-field" for="clock-repair">
+            <input id="clock-repair" name="clock_repair" type="checkbox" checked>
+            <span class="check-box" aria-hidden="true">{{ icon("check", 12) }}</span>
+            <span class="check-copy">
+              <strong>Apply CIC clock repair</strong>
+              <span>Shift the known 24-hour timestamp defect when detected. The correction is recorded in the run's quality report.</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="upload-actions">
+        <button class="btn btn-primary" id="analyze-button" type="submit"{% if not model_info %} disabled{% endif %}>
+          <span class="btn-label">{{ icon("play", 15) }} Run analysis</span>
+          <span class="btn-loading" aria-hidden="true"><span class="spinner"></span> Validating and scoring…</span>
         </button>
-        {% if demo_available %}
-        <a class="btn btn-ghost" href="/demo.csv" download>Download demo CSV</a>
-        {% endif %}
-        <span class="muted small" id="upload-note">A 1,500-row demo is included for a first run.</span>
+        <span class="upload-note" id="upload-note" role="status" aria-live="polite">A demo CSV is included for a first run. Large uploads can take several seconds.</span>
+      </div>
+      <div class="processing-bar" id="processing-bar" hidden>
+        <span class="processing-track"><span class="processing-fill"></span></span>
+        <span class="processing-copy">Validation, scoring, incident grouping, and report generation. Do not close this tab.</span>
       </div>
     </form>
   </section>
 
-  <aside class="card model-card">
-    <div class="card-head">
-      <div>
-        <h2>Frozen model</h2>
-        <p class="muted">The application is an inference client; it never fits, tunes, or selects a model.</p>
+  <aside class="analyze-aside">
+    <section class="panel">
+      <div class="panel-head compact">
+        <div>
+          <span class="section-kicker">Frozen artifacts</span>
+          <h2>Model contract</h2>
+        </div>
+        {% if model_info %}{{ status_badge("ok", "Verified") }}{% else %}{{ status_badge("danger", "Unavailable") }}{% endif %}
       </div>
-    </div>
-    {% if model_info %}
-    <dl class="kv">
-      <div><dt>Binary detector</dt><dd><code>{{ model_info.binary_model }}</code></dd></div>
-      <div><dt>Multiclass family model</dt><dd><code>{{ model_info.multiclass_model }}</code></dd></div>
-      <div><dt>Feature set</dt><dd><code>{{ model_info.feature_set }}</code></dd></div>
-      <div><dt>Alert rule</dt><dd><code>score ≥ {{ '%.6f'|format(model_info.threshold) }}</code> ({{ model_info.operating_rule }})</dd></div>
-      <div><dt>Frozen selection</dt><dd><code class="hash">{{ model_info.frozen_selection_sha256[:16] }}…</code></dd></div>
-      <div><dt>Model input</dt><dd>{{ model_info.n_model_features }} features · {{ model_info.input_dtype }}</dd></div>
-    </dl>
-    <div class="callout">
-      <strong>Why the hash matters.</strong> The app refuses to score if a model, preprocessor, or feature contract differs
-      from the artifact recorded by notebook 06.
-    </div>
-    {% else %}
-    <div class="alert alert-bad">The model card is unavailable. See the error above.</div>
-    {% endif %}
+      {% if model_info %}
+      <dl class="spec-list">
+        <div><dt>Binary detector</dt><dd class="mono">{{ model_info.binary_model }}</dd></div>
+        <div><dt>Multiclass model</dt><dd class="mono">{{ model_info.multiclass_model }}</dd></div>
+        <div><dt>Feature set</dt><dd class="mono">{{ model_info.feature_set }}</dd></div>
+        <div><dt>Alert rule</dt><dd class="mono">score ≥ {{ '%.6f'|format(model_info.threshold) }}</dd></div>
+        <div><dt>Operating rule</dt><dd class="mono">{{ model_info.operating_rule }}</dd></div>
+        <div><dt>Input / model features</dt><dd class="mono">{{ model_info.n_input_features }} / {{ model_info.n_model_features }}</dd></div>
+        <div><dt>Loaded</dt><dd class="mono">{{ model_info.loaded_utc }}</dd></div>
+      </dl>
+      <details class="disclosure">
+        <summary>Artifact hashes {{ icon("chevron-down", 14) }}</summary>
+        <dl class="spec-list spec-hashes">
+          <div><dt>Binary model</dt><dd class="mono">{{ model_info.binary_model_sha256 }}</dd></div>
+          <div><dt>Multiclass model</dt><dd class="mono">{{ model_info.multiclass_model_sha256 }}</dd></div>
+          <div><dt>Preprocessing</dt><dd class="mono">{{ model_info.preprocessing_sha256 }}</dd></div>
+          <div><dt>Feature contract</dt><dd class="mono">{{ model_info.feature_contract_sha256 }}</dd></div>
+          <div><dt>Frozen selection</dt><dd class="mono">{{ model_info.frozen_selection_sha256 }}</dd></div>
+        </dl>
+        <p class="small muted">The bundle is verified on startup. Each run records the same hashes in <code>run.json</code> and <code>manifest.json</code>.</p>
+      </details>
+      {% else %}
+      <div class="empty-state">
+        <span class="empty-state-icon">{{ icon("alert-triangle", 20) }}</span>
+        <strong>The frozen bundle is not available.</strong>
+        <p>Restore the artifacts and verify <a href="/health">/health</a> before uploading a file.</p>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head compact">
+        <div>
+          <span class="section-kicker">Input contract</span>
+          <h2>Dataset requirements</h2>
+        </div>
+      </div>
+      <ul class="requirement-list">
+        <li>
+          <span class="requirement-count">51</span>
+          <div><strong>numeric flow features</strong><span>Column names must match the CIC-IDS2017 export; header whitespace is normalised.</span></div>
+        </li>
+        <li>
+          <span class="requirement-count">2</span>
+          <div><strong>required metadata columns</strong><span><code>Source IP</code> and <code>Timestamp</code>. Destination metadata is used for evidence when present.</span></div>
+        </li>
+        <li>
+          <span class="requirement-count">5</span>
+          <div><strong>engineered features</strong><span>Recomputed server-side. Do not pre-compute or rename them.</span></div>
+        </li>
+        <li>
+          <span class="requirement-count">0</span>
+          <div><strong>labels used for scoring</strong><span><code>Label</code> and partition columns are ignored, never used as features.</span></div>
+        </li>
+      </ul>
+      <a class="text-link" href="/about">Full schema, clock repair, and limits {{ icon("arrow-right", 14) }}</a>
+    </section>
   </aside>
 </div>
 
-<section class="card">
-  <div class="card-head">
+<section class="panel pipeline-panel">
+  <div class="panel-head">
     <div>
-      <h2>How the analysis works</h2>
-      <p class="muted">Every stage is explicit; the output records what it can and cannot claim.</p>
+      <span class="section-kicker">Method</span>
+      <h2>What happens after upload</h2>
+      <p>Every stage is explicit and recorded. Nothing is fitted or silently repaired at request time.</p>
     </div>
   </div>
-  <ol class="steps">
-    <li>
-      <span class="step-no">01</span>
-      <div><strong>Validate</strong><p>Check required columns, coerce numerics, count missing/infinite values, parse timestamps, and reject blank rows with a reason.</p></div>
-    </li>
-    <li>
-      <span class="step-no">02</span>
-      <div><strong>Score</strong><p>Recompute the five engineered features, apply the frozen preprocessing pipeline, and run the binary and multiclass models on a float32 matrix.</p></div>
-    </li>
-    <li>
-      <span class="step-no">03</span>
-      <div><strong>Explain</strong><p>Tree SHAP shows which selected features pushed a top alert up or down. It describes the model, not the traffic's intent.</p></div>
-    </li>
-    <li>
-      <span class="step-no">04</span>
-      <div><strong>Prioritize</strong><p>Group alerts by source IP and predicted family, compute the transparent priority score, and attach ATT&amp;CK techniques only when observable evidence supports them.</p></div>
-    </li>
-    <li>
-      <span class="step-no">05</span>
-      <div><strong>Report</strong><p>Export the flow table, ranked incidents, quality report, structured JSON, and Markdown report with row-level traceability.</p></div>
-    </li>
+  <ol class="pipeline">
+    <li><span class="pipeline-no">01</span><div><strong>Validate</strong><p>Required columns, numeric coercion, missing/infinite counts, duplicate flags, timestamp parsing.</p></div></li>
+    <li><span class="pipeline-no">02</span><div><strong>Score</strong><p>Frozen binary and multiclass models run on the frozen 38-feature slice. No fitting.</p></div></li>
+    <li><span class="pipeline-no">03</span><div><strong>Group</strong><p>Alerts are grouped by source IP and predicted family using the session-gap rule.</p></div></li>
+    <li><span class="pipeline-no">04</span><div><strong>Prioritise</strong><p>Transparent 0–100 ranking from confidence, severity, volume, persistence, and breadth.</p></div></li>
+    <li><span class="pipeline-no">05</span><div><strong>Assess</strong><p>Optional provisional GRC register, advisory ATT&amp;CK/NIST/ISO references, and exports.</p></div></li>
   </ol>
 </section>
 
-<section class="card">
-  <div class="card-head">
+<section class="panel">
+  <div class="panel-head">
     <div>
+      <span class="section-kicker">History</span>
       <h2>Recent runs</h2>
-      <p class="muted">Runs are stored locally under <code>app/runs/</code>.</p>
+      <p>Newest first. GRC availability is read from each run's own artifacts.</p>
     </div>
-    <a class="btn btn-ghost btn-sm" href="/runs">View all</a>
+    <a class="btn btn-secondary btn-sm" href="/runs">All runs {{ icon("arrow-right", 14) }}</a>
   </div>
   {% if recent_runs %}
   <div class="table-wrap">
-    <table class="table">
-      <thead><tr><th>Run</th><th>File</th><th>Rows</th><th>Alerts</th><th>Incidents</th><th>Top priority</th><th></th></tr></thead>
+    <table class="data-table runs-table">
+      <caption class="sr-only">Recent analysis runs</caption>
+      <thead>
+        <tr><th scope="col" class="col-run">Run</th><th scope="col" class="col-dataset">Dataset</th><th scope="col" class="num col-metrics">Rows</th><th scope="col" class="num col-metrics">Alerts</th><th scope="col" class="num col-metrics">Incidents</th><th scope="col" class="num col-priority">Top priority</th><th scope="col" class="col-grc">GRC</th><th scope="col" class="col-open"><span class="sr-only">Open</span></th></tr>
+      </thead>
       <tbody>
         {% for run in recent_runs %}
         <tr>
-          <td><code>{{ run.run_id }}</code><div class="muted small">{{ run.generated_utc }}</div></td>
-          <td>{{ run.filename }}</td>
-          <td>{{ '{:,}'.format(run.rows) }}</td>
-          <td>{{ '{:,}'.format(run.alerts) }}</td>
-          <td>{{ '{:,}'.format(run.incidents) }}</td>
-          <td>{% if run.top_priority is not none %}<span class="priority-dot {{ run.top_priority|priority_class }}"></span>{{ '%.1f'|format(run.top_priority) }}{% else %}—{% endif %}</td>
-          <td class="right"><a class="link" href="/runs/{{ run.run_id }}">Open →</a></td>
+          <td class="col-run"><a class="mono row-primary" href="/runs/{{ run.run_id }}">{{ run.run_id }}</a><span class="cell-sub">{{ run.generated_utc }}</span></td>
+          <td class="cell-file col-dataset">{{ run.filename }}</td>
+          <td class="num col-metrics">{{ run.rows|fmt_int }}</td>
+          <td class="num col-metrics">{{ run.alerts|fmt_int }}</td>
+          <td class="num col-metrics">{{ run.incidents|fmt_int }}</td>
+          <td class="num col-priority">{% if run.top_priority is not none %}<strong>{{ '%.1f'|format(run.top_priority) }}</strong>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="col-grc">{{ status_badge(run.grc.tone, run.grc.label) }}<span class="cell-sub">{{ run.grc.detail }}</span></td>
+          <td class="right col-open"><a class="row-action" href="/runs/{{ run.run_id }}" aria-label="Open run {{ run.run_id }}">Open {{ icon("arrow-right", 14) }}</a></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <div class="empty">No runs yet. Upload the demo CSV or your own CIC-IDS2017 flow file.</div>
+  <div class="empty-state">
+    <span class="empty-state-icon">{{ icon("grid", 20) }}</span>
+    <strong>No runs yet.</strong>
+    <p>Upload a CIC-IDS2017 CSV or use the demo file to create the first run.</p>
+  </div>
   {% endif %}
 </section>
 
-<div class="alert alert-note" role="note">
-  <strong>Scope.</strong> CIC-IDS2017 network-flow records do not contain asset criticality, business impact, control
-  effectiveness, or exposure. The priority score ranks alerts for an analyst; it is not a validated organizational
-  cyber-risk score. ATT&amp;CK candidates are hypotheses grounded in the listed flow evidence, and NIST CSF statements
-  describe supported outcomes, not compliance.
+<div class="scope-note">
+  <strong>Scope.</strong> SentinelX is a benchmark prototype for CIC-IDS2017 flow data. It is not a production SOC platform, and the priority/GRC outputs are decision aids, not validated organizational risk scores.
+  <a href="/about">Read the method and limits</a>.
 </div>
 {% endblock %}

@@ -5,7 +5,7 @@ services:
     image: sentinelx:0.1.0
     init: true
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       SENTINELX_APP_RUNS_DIR: /data/runs
       SENTINELX_APP_LOGS_DIR: /data/logs

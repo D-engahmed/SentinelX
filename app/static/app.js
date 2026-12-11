@@ -1,4 +1,4 @@
-/* SentinelX analyst console — no third-party runtime dependencies. */
+/* SentinelX analyst workbench — no third-party runtime dependencies. */
 (function () {
   "use strict";
 
@@ -44,9 +44,13 @@
     return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
+  function scrollBehavior() {
+    return prefersReducedMotion() ? "auto" : "smooth";
+  }
+
   /* ------------------------------------------------------------------ tabs */
   function initTabs() {
-    var tabs = $all(".tab[data-tab]");
+    var tabs = $all(".run-tab[data-tab], .tab[data-tab]");
     if (!tabs.length) return;
 
     function panelFor(name) {
@@ -57,19 +61,39 @@
       var selected = null;
       tabs.forEach(function (tab) {
         var active = tab.getAttribute("data-tab") === name;
+        tab.classList.toggle("is-active", active);
         tab.classList.toggle("active", active);
         tab.setAttribute("aria-selected", active ? "true" : "false");
         tab.tabIndex = active ? 0 : -1;
         var panel = panelFor(tab.getAttribute("data-tab"));
-        if (panel) panel.classList.toggle("active", active);
+        if (panel) {
+          panel.hidden = !active;
+          panel.classList.toggle("is-active", active);
+          panel.classList.toggle("active", active);
+        }
         if (active) selected = tab;
       });
       if (!selected) return;
-      if (options && options.updateHash !== false) {
-        history.replaceState(null, "", "#" + name);
+      var tabScroller = selected.closest(".run-tabs") || selected.parentElement;
+      if (tabScroller && tabScroller.scrollWidth > tabScroller.clientWidth) {
+        var tabRect = selected.getBoundingClientRect();
+        var scrollerRect = tabScroller.getBoundingClientRect();
+        var targetLeft = tabScroller.scrollLeft + tabRect.left - scrollerRect.left - (scrollerRect.width - tabRect.width) / 2;
+        tabScroller.scrollTo({ left: Math.max(0, targetLeft), behavior: scrollBehavior() });
+      }
+      try { initTableScroll(); } catch (err) { /* tables still scroll with a pointer */ }
+      if (!options || options.updateHash !== false) {
+        try {
+          history.replaceState(null, "", "#" + name);
+        } catch (err) {
+          /* history may be unavailable in embedded browsers */
+        }
       }
       if (options && options.scroll) {
-        selected.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+        var wrap = $(".run-tabs-wrap");
+        if (wrap) {
+          wrap.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+        }
       }
     }
 
@@ -93,9 +117,16 @@
 
     $all("[data-open-tab]").forEach(function (link) {
       link.addEventListener("click", function (event) {
+        var target = link.getAttribute("data-open-tab");
+        if (!panelFor(target)) return;
         event.preventDefault();
-        activate(link.getAttribute("data-open-tab"), { scroll: true });
+        activate(target, { scroll: true });
       });
+    });
+
+    window.addEventListener("hashchange", function () {
+      var name = (window.location.hash || "").replace(/^#/, "");
+      if (name && panelFor(name)) activate(name, { updateHash: false });
     });
 
     var initial = (window.location.hash || "").replace(/^#/, "");
@@ -108,15 +139,18 @@
 
   /* -------------------------------------------------------------- dropzone */
   function initDropzone() {
-    var form = document.getElementById("upload-form");
+    var form = document.getElementById("analyze-form");
     var input = document.getElementById("file-input");
     var dropzone = document.getElementById("dropzone");
     var hint = document.getElementById("file-hint");
+    var selection = document.getElementById("file-selection");
     var note = document.getElementById("upload-note");
-    var button = form ? form.querySelector('button[type="submit"]') : null;
+    var button = document.getElementById("analyze-button");
+    var processing = document.getElementById("processing-bar");
     if (!form || !input || !dropzone || !hint) return;
 
     var defaultHint = hint.textContent;
+    var defaultNote = note ? note.textContent : "";
     var maxMb = number(form.getAttribute("data-max-mb"), 0);
 
     function humanSize(bytes) {
@@ -126,16 +160,32 @@
       return bytes + " B";
     }
 
+    function clearError() {
+      dropzone.classList.remove("is-invalid");
+      hint.textContent = defaultHint;
+    }
+
+    function setError(message) {
+      dropzone.classList.add("is-invalid");
+      hint.textContent = message;
+      if (selection) selection.hidden = true;
+    }
+
     function showFile() {
       var file = input.files && input.files[0];
       if (!file) {
         dropzone.classList.remove("has-file");
-        hint.textContent = defaultHint;
-        if (note) note.textContent = "A 1,500-row demo is included for a first run.";
+        if (selection) selection.hidden = true;
+        clearError();
+        if (note) note.textContent = defaultNote;
         return;
       }
       dropzone.classList.add("has-file");
-      hint.textContent = file.name + " · " + humanSize(file.size);
+      clearError();
+      if (selection) {
+        selection.textContent = file.name + " · " + humanSize(file.size);
+        selection.hidden = false;
+      }
       if (note) note.textContent = "Ready to analyze " + file.name + ".";
     }
 
@@ -164,46 +214,52 @@
       try {
         input.files = files;
       } catch (err) {
-        /* Some browsers do not allow assigning FileList; the file picker remains usable. */
+        try {
+          var transfer = new DataTransfer();
+          Array.prototype.forEach.call(files, function (file) {
+            transfer.items.add(file);
+          });
+          input.files = transfer.files;
+        } catch (inner) {
+          /* The file picker remains usable if the browser blocks programmatic files. */
+        }
       }
       showFile();
     });
-
-    if (button && !button.dataset.originalLabel) {
-      button.dataset.originalLabel = button.innerHTML;
-    }
 
     form.addEventListener("submit", function (event) {
       var file = input.files && input.files[0];
       if (!file) {
         event.preventDefault();
-        hint.textContent = "Choose a CSV file before running the analysis.";
+        setError("Choose a CSV file before running the analysis.");
         return;
       }
       var extension = (file.name.split(".").pop() || "").toLowerCase();
       if (["csv", "txt"].indexOf(extension) === -1) {
         event.preventDefault();
-        hint.textContent = "Only .csv (or .txt) files are accepted. Export the flow table as CSV.";
+        setError("Only .csv (or .txt) files are accepted. Export the flow table as CSV.");
         return;
       }
       if (maxMb > 0 && file.size > maxMb * 1048576) {
         event.preventDefault();
-        hint.textContent = "The file is " + humanSize(file.size) + "; the limit is " + maxMb + " MB.";
+        setError("The file is " + humanSize(file.size) + "; the limit is " + maxMb + " MB.");
         return;
       }
+      clearError();
       if (button) {
         button.classList.add("is-loading");
         button.disabled = true;
-        button.textContent = "Analyzing…";
       }
+      if (processing) processing.hidden = false;
       if (note) note.textContent = "Validating, scoring, and writing artifacts. Keep this tab open.";
     });
 
     window.addEventListener("pageshow", function () {
-      if (!button) return;
-      button.classList.remove("is-loading");
-      button.disabled = false;
-      if (button.dataset.originalLabel) button.innerHTML = button.dataset.originalLabel;
+      if (button) {
+        button.classList.remove("is-loading");
+        button.disabled = false;
+      }
+      if (processing) processing.hidden = true;
       showFile();
     });
   }
@@ -212,7 +268,7 @@
   function setupCanvas(canvas) {
     var rect = canvas.getBoundingClientRect();
     var width = Math.max(300, Math.round(rect.width || 720));
-    var height = Math.max(200, Math.round(rect.height || 260));
+    var height = Math.max(180, Math.round(rect.height || 240));
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var targetW = Math.round(width * dpr);
     var targetH = Math.round(height * dpr);
@@ -280,19 +336,18 @@
       var slot = plotW / rows.length;
       var barWidth = Math.max(4, Math.min(34, slot * 0.64));
 
-      ctx.font = '11px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.font = '10px "Cascadia Mono", Consolas, monospace';
       ctx.textBaseline = "middle";
 
-      // Horizontal grid and y labels.
       for (var line = 0; line <= 4; line += 1) {
         var y = pad.top + (plotH * line) / 4;
-        ctx.strokeStyle = line === 4 ? "rgba(42, 61, 89, 0.95)" : "rgba(29, 44, 67, 0.72)";
+        ctx.strokeStyle = line === 4 ? "rgba(51, 65, 85, 0.9)" : "rgba(34, 45, 59, 0.72)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(pad.left, y + 0.5);
         ctx.lineTo(pad.left + plotW, y + 0.5);
         ctx.stroke();
-        ctx.fillStyle = "rgba(139, 157, 183, 0.78)";
+        ctx.fillStyle = "rgba(147, 163, 184, 0.78)";
         ctx.textAlign = "right";
         ctx.fillText(formatCount((maxValue * (4 - line)) / 4), pad.left - 7, y);
       }
@@ -307,33 +362,33 @@
         var baseY = pad.top + plotH;
 
         if (normal > 0) {
-          ctx.fillStyle = "rgba(59, 83, 117, 0.9)";
+          ctx.fillStyle = "rgba(71, 91, 117, 0.9)";
           roundedBar(ctx, x, baseY - normalH, barWidth, normalH, 3);
         }
         if (alertH > 0) {
-          var gradient = ctx.createLinearGradient(0, baseY - normalH - alertH, 0, baseY - normalH);
-          gradient.addColorStop(0, "#fbbf24");
-          gradient.addColorStop(1, "#fb923c");
-          ctx.fillStyle = gradient;
+          ctx.fillStyle = "#e3b341";
           roundedBar(ctx, x, baseY - normalH - alertH, barWidth, alertH, 3);
         }
         if (kind === "priority" && total > 0) {
-          var priorityGradient = ctx.createLinearGradient(0, baseY - normalH, 0, baseY);
-          priorityGradient.addColorStop(0, "#22d3ee");
-          priorityGradient.addColorStop(0.55, "#818cf8");
-          priorityGradient.addColorStop(1, "#fb7185");
-          ctx.fillStyle = priorityGradient;
+          ctx.fillStyle = "#52b8d8";
           roundedBar(ctx, x, baseY - normalH, barWidth, normalH, 3);
         }
       });
 
-      // X labels: spaced categories keep both histograms readable.
-      ctx.fillStyle = "rgba(139, 157, 183, 0.82)";
-      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(147, 163, 184, 0.82)";
       var labelStep = rows.length >= 10 ? 5 : Math.max(1, Math.ceil(rows.length / 4));
       rows.forEach(function (row, index) {
         if (index % labelStep !== 0 && index !== rows.length - 1) return;
         var x = pad.left + index * slot + slot / 2;
+        var align = "center";
+        if (index === 0) {
+          x = pad.left;
+          align = "left";
+        } else if (index === rows.length - 1) {
+          x = pad.left + plotW;
+          align = "right";
+        }
+        ctx.textAlign = align;
         ctx.fillText(String(row.bin || ""), x, pad.top + plotH + 15);
       });
 
@@ -396,6 +451,7 @@
     var alertsOnly = document.getElementById("flow-alerts-only");
     var count = document.getElementById("flow-count");
     var empty = document.getElementById("flow-empty");
+    var wrap = table.closest(".table-wrap");
 
     function apply() {
       var query = search ? search.value.trim().toLowerCase() : "";
@@ -412,10 +468,9 @@
         row.hidden = !match;
         if (match) shown += 1;
       });
-      if (count) {
-        count.textContent = shown.toLocaleString() + " of " + rows.length.toLocaleString() + " preview rows";
-      }
+      if (count) count.textContent = shown.toLocaleString() + " of " + rows.length.toLocaleString() + " preview rows";
       if (empty) empty.hidden = shown !== 0;
+      if (wrap) wrap.hidden = shown === 0;
     }
 
     [search, family, alertsOnly].forEach(function (control) {
@@ -423,6 +478,119 @@
       control.addEventListener(control.tagName === "INPUT" && control.type === "search" ? "input" : "change", apply);
     });
     apply();
+  }
+
+  /* ------------------------------------------------------------- run filters */
+  function initRunFilters() {
+    var table = document.getElementById("runs-table");
+    if (!table) return;
+    var rows = $all("tbody tr", table);
+    var search = document.getElementById("run-search");
+    var grc = document.getElementById("grc-filter");
+    var count = document.getElementById("runs-visible-count");
+    var empty = document.getElementById("runs-filter-empty");
+    var wrap = table.closest(".table-wrap");
+
+    function apply() {
+      var query = search ? search.value.trim().toLowerCase() : "";
+      var state = grc ? grc.value : "";
+      var shown = 0;
+      rows.forEach(function (row) {
+        var haystack = (row.getAttribute("data-search") || "").toLowerCase();
+        var rowGrc = row.getAttribute("data-grc") || "";
+        var match = (!query || haystack.indexOf(query) !== -1) && (!state || rowGrc === state);
+        row.hidden = !match;
+        if (match) shown += 1;
+      });
+      if (count) count.textContent = shown.toLocaleString() + " of " + rows.length.toLocaleString() + " run(s)";
+      if (empty) empty.hidden = shown !== 0;
+      if (wrap) wrap.hidden = shown === 0;
+    }
+
+    if (search) search.addEventListener("input", apply);
+    if (grc) grc.addEventListener("change", apply);
+    apply();
+  }
+
+  /* ----------------------------------------------------------- GRC register */
+  function initGrcRegister() {
+    var table = document.getElementById("grc-register");
+    if (!table) return;
+    var rows = $all("tbody tr", table);
+    var level = document.getElementById("grc-level-filter");
+    var count = document.getElementById("grc-register-count");
+    var empty = document.getElementById("grc-register-empty");
+    var clear = document.getElementById("grc-clear-filter");
+    var cells = $all(".matrix-cell.is-occupied");
+    var wrap = table.closest(".table-wrap");
+    var selectedCell = "";
+
+    function filter() {
+      var selectedLevel = level ? level.value : "";
+      var shown = 0;
+      rows.forEach(function (row) {
+        var match = (!selectedLevel || row.getAttribute("data-level") === selectedLevel) &&
+          (!selectedCell || row.getAttribute("data-cell") === selectedCell);
+        row.hidden = !match;
+        if (match) shown += 1;
+      });
+      if (count) count.textContent = shown.toLocaleString() + " of " + rows.length.toLocaleString() + " item(s)";
+      if (empty) empty.hidden = shown !== 0;
+      if (wrap) wrap.hidden = shown === 0;
+      if (clear) clear.hidden = !selectedCell;
+    }
+
+    function selectCell(cell) {
+      var next = cell.getAttribute("data-cell");
+      if (selectedCell === next) {
+        selectedCell = "";
+        cells.forEach(function (node) {
+          node.classList.remove("is-selected");
+          node.removeAttribute("aria-pressed");
+        });
+      } else {
+        selectedCell = next;
+        cells.forEach(function (node) {
+          var on = node === cell;
+          node.classList.toggle("is-selected", on);
+          node.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        if (level) level.value = cell.getAttribute("data-level") || "";
+      }
+      filter();
+    }
+
+    cells.forEach(function (cell) {
+      cell.addEventListener("click", function () {
+        selectCell(cell);
+      });
+    });
+
+    if (level) {
+      level.addEventListener("change", function () {
+        selectedCell = "";
+        cells.forEach(function (node) {
+          node.classList.remove("is-selected");
+          node.removeAttribute("aria-pressed");
+        });
+        filter();
+      });
+    }
+
+    if (clear) {
+      clear.addEventListener("click", function () {
+        selectedCell = "";
+        if (level) level.value = "";
+        cells.forEach(function (node) {
+          node.classList.remove("is-selected");
+          node.removeAttribute("aria-pressed");
+        });
+        filter();
+        if (level) level.focus();
+      });
+    }
+
+    filter();
   }
 
   /* ------------------------------------------------------------- explanations */
@@ -437,7 +605,7 @@
     panel.textContent = "";
     if (!explanation || !explanation.available) {
       var reason = explanation && explanation.reason ? explanation.reason : "No local explanation was generated for this incident.";
-      panel.appendChild(element("div", "empty", reason));
+      panel.appendChild(element("div", "inline-empty", reason));
       return;
     }
 
@@ -454,6 +622,7 @@
       var span = document.createElement("span");
       span.appendChild(document.createTextNode(pair[0] + " "));
       var strong = document.createElement("strong");
+      strong.className = "mono";
       strong.textContent = pair[1];
       span.appendChild(strong);
       meta.appendChild(span);
@@ -462,7 +631,7 @@
 
     var contributions = Array.isArray(explanation.top_contributions) ? explanation.top_contributions : [];
     if (!contributions.length) {
-      panel.appendChild(element("div", "empty", "SHAP returned no feature contributions."));
+      panel.appendChild(element("div", "inline-empty", "SHAP returned no feature contributions."));
       return;
     }
     var maxAbs = number(explanation.max_abs_contribution, 0);
@@ -484,7 +653,7 @@
       track.appendChild(fill);
       var value = element(
         "span",
-        "contrib-value " + (contribution >= 0 ? "positive" : "negative"),
+        "contrib-value mono " + (contribution >= 0 ? "positive" : "negative"),
         (contribution >= 0 ? "+" : "") + contribution.toFixed(4)
       );
       var raw = element("span", "contrib-raw muted small", "value " + formatValue(item.raw_value));
@@ -512,51 +681,95 @@
 
   /* ---------------------------------------------------------- navigation drawer */
   function initDrawer() {
-    var toggle = document.querySelector(".nav-toggle");
-    var drawer = document.querySelector("#main-drawer");
-    var backdrop = document.querySelector(".drawer-backdrop");
-    var html = document.documentElement;
-    if (!toggle || !drawer || !backdrop) return;
+    var toggle = document.getElementById("nav-toggle");
+    var drawer = document.getElementById("main-drawer");
+    var backdrop = document.getElementById("drawer-backdrop");
+    var closeButton = $("[data-drawer-close]");
+    if (!toggle || !drawer) return;
 
     var isOpen = false;
     var previousFocus = null;
+    var mobile = window.matchMedia("(max-width: 900px)");
+
+    function focusable() {
+      return $all('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])', drawer).filter(function (node) {
+        if (node === document.activeElement) return true;
+        if (node.offsetParent === null) return false;
+        var style = window.getComputedStyle(node);
+        return style.visibility !== "hidden" && style.display !== "none";
+      });
+    }
 
     function open() {
       isOpen = true;
+      document.body.classList.add("nav-open");
       toggle.setAttribute("aria-expanded", "true");
-      drawer.setAttribute("aria-hidden", "false");
-      drawer.setAttribute("aria-modal", "true");
-      drawer.classList.add("open");
-      backdrop.classList.add("open");
-      html.classList.add("drawer-open");
       previousFocus = document.activeElement;
-      var firstFocusable = drawer.querySelector("a, button, input, select, [tabindex]:not([tabindex='-1'])");
-      if (firstFocusable) firstFocusable.focus();
+      window.requestAnimationFrame(function () {
+        var first = focusable()[0];
+        if (first) first.focus();
+      });
     }
 
-    function close() {
+    function close(restoreFocus) {
       isOpen = false;
+      document.body.classList.remove("nav-open");
       toggle.setAttribute("aria-expanded", "false");
-      drawer.setAttribute("aria-hidden", "true");
-      drawer.removeAttribute("aria-modal");
-      drawer.classList.remove("open");
-      backdrop.classList.remove("open");
-      html.classList.remove("drawer-open");
-      if (previousFocus) previousFocus.focus();
+      if (restoreFocus !== false && previousFocus) previousFocus.focus();
     }
 
     toggle.addEventListener("click", function () {
       isOpen ? close() : open();
     });
 
-    backdrop.addEventListener("click", close);
+    if (backdrop) backdrop.addEventListener("click", function () { close(); });
+    if (closeButton) closeButton.addEventListener("click", function () { close(); });
 
-    drawer.querySelectorAll("a").forEach(function (link) {
-      link.addEventListener("click", close);
+    $all("a", drawer).forEach(function (link) {
+      link.addEventListener("click", function () {
+        if (mobile.matches) close(false);
+      });
     });
 
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && isOpen) close();
+      if (!isOpen) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      var nodes = focusable();
+      if (!nodes.length) return;
+      var first = nodes[0];
+      var last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+
+    function onViewportChange() {
+      if (!mobile.matches && isOpen) close(false);
+    }
+    if (typeof mobile.addEventListener === "function") {
+      mobile.addEventListener("change", onViewportChange);
+    } else if (typeof mobile.addListener === "function") {
+      mobile.addListener(onViewportChange);
+    }
+  }
+
+  /* --------------------------------------------------------- scrollable tables */
+  function initTableScroll() {
+    $all(".table-wrap").forEach(function (wrap) {
+      if (wrap.scrollWidth <= wrap.clientWidth + 1) return;
+      wrap.classList.add("is-scrollable");
+      wrap.tabIndex = 0;
+      wrap.setAttribute("role", "region");
+      wrap.setAttribute("aria-label", "Scrollable table. Use the arrow keys to pan.");
     });
   }
 
@@ -566,7 +779,10 @@
     try { initDropzone(); } catch (err) { /* the form still submits without it */ }
     try { initCharts(); } catch (err) { /* charts are an enhancement */ }
     try { initFlowFilters(); } catch (err) { /* the table remains visible */ }
+    try { initRunFilters(); } catch (err) { /* the table remains visible */ }
+    try { initGrcRegister(); } catch (err) { /* the register remains visible */ }
     try { initExplanations(); } catch (err) { /* explanations remain in the report */ }
+    try { initTableScroll(); } catch (err) { /* tables still scroll with a pointer */ }
     try { initDrawer(); } catch (err) { /* the drawer toggle is an enhancement */ }
   });
 })();
