@@ -1,0 +1,128 @@
+{# Reusable presentation macros. No data fetching, no invented values. #}
+{% macro icon(name, size=18, cls="") -%}
+<svg class="icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {%- if name == "shield" -%}
+  <path d="M12 3l7 2.5v5.2c0 4.6-2.9 7.7-7 9.3-4.1-1.6-7-4.7-7-9.3V5.5z"/><path d="M9 12l2 2 4-4"/>
+  {%- elif name == "upload" -%}
+  <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3h16v-3"/>
+  {%- elif name == "list" -%}
+  <path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".75" fill="currentColor"/><circle cx="4.5" cy="12" r=".75" fill="currentColor"/><circle cx="4.5" cy="18" r=".75" fill="currentColor"/>
+  {%- elif name == "book" -%}
+  <path d="M5 4h13a1 1 0 011 1v15H6a2 2 0 01-2-2V5a1 1 0 011-1z"/><path d="M5 17h14"/><path d="M9 4v9l2.5-1.5L14 13V4"/>
+  {%- elif name == "activity" -%}
+  <path d="M3 12h4l2.5-7 4 14 2.5-7H21"/>
+  {%- elif name == "download" -%}
+  <path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/>
+  {%- elif name == "arrow-right" -%}
+  <path d="M4 12h15"/><path d="M13 6l6 6-6 6"/>
+  {%- elif name == "external" -%}
+  <path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>
+  {%- elif name == "alert-triangle" -%}
+  <path d="M12 4l9 16H3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>
+  {%- elif name == "alert-circle" -%}
+  <circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".6" fill="currentColor"/>
+  {%- elif name == "check-circle" -%}
+  <circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>
+  {%- elif name == "clock" -%}
+  <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+  {%- elif name == "database" -%}
+  <ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>
+  {%- elif name == "cpu" -%}
+  <rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2"/>
+  {%- elif name == "layers" -%}
+  <path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16.5l9 5 9-5"/>
+  {%- elif name == "target" -%}
+  <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>
+  {%- elif name == "file-text" -%}
+  <path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>
+  {%- elif name == "filter" -%}
+  <path d="M3 5h18l-7 8v6l-4-2v-4z"/>
+  {%- elif name == "search" -%}
+  <circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>
+  {%- elif name == "x" -%}
+  <path d="M6 6l12 12M18 6L6 18"/>
+  {%- elif name == "chevron-right" -%}
+  <path d="M9 6l6 6-6 6"/>
+  {%- elif name == "chevron-down" -%}
+  <path d="M6 9l6 6 6-6"/>
+  {%- elif name == "check" -%}
+  <path d="M5 12.5l4.5 4.5L19 6.5"/>
+  {%- elif name == "lock" -%}
+  <rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>
+  {%- elif name == "copy" -%}
+  <rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>
+  {%- elif name == "refresh" -%}
+  <path d="M4 12a8 8 0 0113.7-5.7L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 01-13.7 5.7L4 16"/><path d="M4 20v-4h4"/>
+  {%- elif name == "shield-check" -%}
+  <path d="M12 3l7 2.5v5.2c0 4.6-2.9 7.7-7 9.3-4.1-1.6-7-4.7-7-9.3V5.5z"/><path d="M8.5 12l2.3 2.3 4.7-5"/>
+  {%- elif name == "menu" -%}
+  <path d="M4 7h16M4 12h16M4 17h16"/>
+  {%- elif name == "info" -%}
+  <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/>
+  {%- elif name == "crosshair" -%}
+  <circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+  {%- elif name == "network" -%}
+  <circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5"/><path d="M12 12l-5 5"/><path d="M12 12l5 5"/>
+  {%- elif name == "hash" -%}
+  <path d="M9 3L7 21M17 3l-2 18M3 9h18M3 15h18"/>
+  {%- elif name == "terminal" -%}
+  <rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l3 2-3 2M13 14h4"/>
+  {%- elif name == "grid" -%}
+  <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+  {%- elif name == "table" -%}
+  <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>
+  {%- elif name == "eye" -%}
+  <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>
+  {%- elif name == "play" -%}
+  <path d="M8 5l11 7-11 7z"/>
+  {%- elif name == "rotate" -%}
+  <path d="M20 12a8 8 0 11-2.3-5.6"/><path d="M20 4v4h-4"/>
+  {%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% macro status_badge(tone, label, dot=true) -%}
+<span class="status status-{{ tone }}">{% if dot %}<span class="status-dot" aria-hidden="true"></span>{% endif %}{{ label }}</span>
+{%- endmacro %}
+
+{% macro risk_badge(level) -%}
+<span class="risk-badge risk-{{ level|lower }}">{{ level }}</span>
+{%- endmacro %}
+
+{% macro metric(label, value, sub="", tone="") -%}
+<div class="metric {{ 'metric-' ~ tone if tone else '' }}">
+  <span class="metric-label">{{ label }}</span>
+  <span class="metric-value">{{ value }}</span>
+  {% if sub %}<span class="metric-sub">{{ sub }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro empty_state(title, message, href=None, action=None) -%}
+<div class="empty-state">
+  <span class="empty-state-icon">{{ icon("info", 20) }}</span>
+  <strong>{{ title }}</strong>
+  <p>{{ message }}</p>
+  {% if href and action %}<a class="btn btn-secondary btn-sm" href="{{ href }}">{{ action }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro download_action(href, title, filename, description) -%}
+<a class="download-action" href="{{ href }}">
+  <span class="download-action-icon">{{ icon("download", 18) }}</span>
+  <span class="download-action-copy">
+    <span class="download-action-title">{{ title }}</span>
+    <span class="download-action-file">{{ filename }}</span>
+    <span class="download-action-desc">{{ description }}</span>
+  </span>
+  <span class="download-action-go">{{ icon("arrow-right", 16) }}</span>
+</a>
+{%- endmacro %}
+
+{% macro breadcrumb(items) -%}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  {% for label, href in items %}
+    {% if not loop.first %}<span class="breadcrumb-sep" aria-hidden="true">/</span>{% endif %}
+    {% if href %}<a href="{{ href }}">{{ label }}</a>{% elif loop.last %}<span aria-current="page">{{ label }}</span>{% else %}<span>{{ label }}</span>{% endif %}
+  {% endfor %}
+</nav>
+{%- endmacro %}

@@ -24,6 +24,7 @@ from fastapi.templating import Jinja2Templates
 from app import __version__
 from app.analysis import load_global_importance
 from app.config import Settings, get_settings
+from app.grc_view import build_grc_view
 from app.model_registry import ModelBundle, ModelIntegrityError, load_bundle
 from app.service import artifact_path, execute_run, list_runs, read_preview, read_report, read_run
 from app.validation import UploadError
@@ -237,6 +238,7 @@ def create_app(settings: Settings | None = None, bundle: ModelBundle | None = No
             "family_counts": summary.get("family_counts", {}),
             "alert_family_counts": summary.get("alert_family_counts", {}),
         }
+        grc = report.get("grc") or {"status": "unavailable", "available": False}
         return templates.TemplateResponse(
             request,
             "result.html",
@@ -249,7 +251,8 @@ def create_app(settings: Settings | None = None, bundle: ModelBundle | None = No
                 "preview": preview,
                 "explanations": explanations,
                 "charts": charts,
-                "grc": report.get("grc", {"status": "unavailable", "available": False}),
+                "grc": grc,
+                "grc_view": build_grc_view(grc, incidents),
                 "global_importance": load_global_importance(settings),
                 "app_version": __version__,
             },
@@ -269,6 +272,15 @@ def create_app(settings: Settings | None = None, bundle: ModelBundle | None = No
         )
         if incident is None:
             raise HTTPException(status_code=404, detail="Incident not found in this run's report.")
+        grc = report.get("grc") or {"status": "unavailable", "available": False}
+        grc_item = next(
+            (
+                item
+                for item in grc.get("items") or []
+                if int(item.get("incident_id", -1)) == int(incident_id)
+            ),
+            None,
+        )
         return templates.TemplateResponse(
             request,
             "incident.html",
@@ -277,6 +289,8 @@ def create_app(settings: Settings | None = None, bundle: ModelBundle | None = No
                 "run": run,
                 "summary": run.get("summary", {}),
                 "incident": incident,
+                "grc": grc,
+                "grc_item": grc_item,
                 "global_importance": load_global_importance(settings),
                 "app_version": __version__,
             },
@@ -501,6 +515,10 @@ def create_app(settings: Settings | None = None, bundle: ModelBundle | None = No
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
+        if request.url.path.startswith("/static/"):
+            # Revalidate local CSS/JS so a redesigned asset is never served stale
+            # after a restart. The ETag still allows an inexpensive 304.
+            response.headers.setdefault("Cache-Control", "no-cache")
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "

@@ -367,12 +367,22 @@ def test_grc_governance_tab_renders_items_as_list(app_settings, bundle, demo_byt
         )
         assert upload.status_code == 303
         location = upload.headers["location"]
+        run_id = location.rsplit("/", 1)[-1]
 
         page = client.get(location)
         assert page.status_code == 200, page.content.decode("utf-8", "replace")[-500:]
         assert b"Governance and security references" in page.content
         # The provisional GRC table (items as a list) renders without a TypeError.
         assert b"Highest provisional GRC estimates" in page.content
+        assert b"Open GRC assessment" in page.content
+        assert b'id="grc-register"' in page.content
+
+        # Run history must expose the real artifact state, not imply that every
+        # run has an assessment.
+        runs_page = client.get("/runs")
+        assert runs_page.status_code == 200
+        assert b'data-grc="provisional"' in runs_page.content
+        assert f'data-search="{run_id.lower()}'.encode() in runs_page.content
 
 
 def test_api_enforces_upload_size_and_row_limits(app_settings, bundle):

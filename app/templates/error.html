@@ -1,55 +1,59 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, breadcrumb %}
 {% block title %}SentinelX · {{ title }}{% endblock %}
-{% block header_title %}Request error{% endblock %}
+{% block topbar_section %}Request error{% endblock %}
 
 {% block content %}
-<section class="error-page">
-  <div class="error-card">
-    <div class="error-code" aria-hidden="true">{{ status_code }}</div>
-    <span class="eyebrow">The request did not complete</span>
+<header class="page-head">
+  <div class="page-head-copy">
+    {{ breadcrumb([("SentinelX", "/"), ("Request error", None)]) }}
     <h1>{{ title }}</h1>
-    <p class="error-message">{{ message }}</p>
+    <p class="page-lede">{{ message }}</p>
+  </div>
+</header>
+
+<div class="error-layout">
+  <section class="panel error-panel">
+    <div class="error-head">
+      <div class="error-code" aria-hidden="true">{{ status_code }}</div>
+      <div>
+        <span class="section-kicker">The request did not complete</span>
+        <h2>{{ title }}</h2>
+      </div>
+    </div>
 
     {% if status_code == 404 %}
-    <p class="muted">
-      The run or artifact may have been removed, or the link may be incomplete. Open
-      <a class="link" href="/runs">run history</a> to find an existing analysis.
-    </p>
+    <p class="muted">The run or artifact may have been removed, or the link may be incomplete. Open <a href="/runs">run history</a> to find an existing analysis.</p>
     {% elif status_code == 503 %}
-    <p class="muted">
-      Analysis is disabled until the frozen artifacts pass their SHA-256 checks. Inspect
-      <a class="link" href="/health">/health</a> for the exact model error.
-    </p>
+    <p class="muted">Analysis is disabled until the frozen artifacts pass their SHA-256 checks. Inspect <a href="/health">/health</a> for the exact model error.</p>
     {% elif status_code == 400 or status_code == 422 %}
-    <p class="muted">
-      Nothing was scored and no run was created. Correct the upload or form value and try again. The
-      <a class="link" href="/about">method page</a> lists the required CIC-IDS2017 columns and limits.
-    </p>
+    <p class="muted">Nothing was scored and no run was created. Correct the upload or form value and try again. The <a href="/about">method page</a> lists the required CIC-IDS2017 columns and limits.</p>
     {% endif %}
 
     {% if detail %}
-    <details class="error-detail" {% if status_code >= 500 %}open{% endif %}>
-      <summary>Technical detail</summary>
+    <details class="disclosure error-detail" {% if status_code >= 500 %}open{% endif %}>
+      <summary>Technical detail {{ icon("chevron-down", 14) }}</summary>
       <pre>{{ detail }}</pre>
     </details>
     {% endif %}
 
     <div class="error-actions">
       <a class="btn btn-primary" href="/">Back to analysis</a>
-      <a class="btn btn-ghost" href="/runs">Run history</a>
+      <a class="btn btn-secondary" href="/runs">Run history</a>
       <a class="btn btn-ghost" href="/health">Health</a>
     </div>
-  </div>
+  </section>
 
-  <aside class="card error-help">
-    <div class="card-head">
-      <div><h2>What still works</h2><p class="muted">A failed request does not alter stored runs.</p></div>
+  <aside class="panel error-help">
+    <div class="panel-head compact">
+      <div><span class="section-kicker">State</span><h2>What still works</h2><p>A failed request does not alter stored runs.</p></div>
     </div>
-    <ul class="principles">
+    <ul class="principle-list">
       <li><strong>Existing runs are untouched.</strong> Reports and artifacts remain downloadable from run history.</li>
       <li><strong>No partial result is presented as complete.</strong> A run is only linked after its artifacts are written.</li>
       <li><strong>Errors are explicit.</strong> Rejected rows, missing columns, and model-integrity failures are reported rather than hidden.</li>
     </ul>
+    <a class="text-link" href="/runs">Open run history {{ icon("arrow-right", 14) }}</a>
   </aside>
-</section>
+</div>
 {% endblock %}
